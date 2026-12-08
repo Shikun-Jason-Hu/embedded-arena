@@ -1,0 +1,278 @@
+"""Ethernet and USBTMC driver for the Siglent SDS804X HD oscilloscope."""
+
+import math
+import socket
+import struct
+import time
+from collections.abc import Callable, Iterable
+from contextlib import suppress
+from dataclasses import dataclass
+from threading import Lock
+from uuid import uuid4
+
+import numpy as np
+from numpy.typing import NDArray
+
+from ._scpi import SCPIError, _make_connection
+
+# EN11G, waveform descriptor table and Python waveform example.
+_TIMEBASE_SECONDS = (
+    200e-12, 500e-12, 1e-9, 2e-9, 5e-9, 10e-9, 20e-9, 50e-9, 100e-9, 200e-9,
+    500e-9, 1e-6, 2e-6, 5e-6, 10e-6, 20e-6, 50e-6, 100e-6, 200e-6, 500e-6,
+    1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3,
+    1, 2, 5, 10, 20, 50, 100, 200, 500, 1000,
+)
+_MAX_SAMPLES = 50_000_000
+_MEASUREMENTS = frozenset({"PKPK", "MAX", "MIN", "AMPL", "MEAN", "RMS", "FREQ", "PER"})
+_TRIGGER_STATES = {"ARM", "READY", "TRIG'D"}
+
+
+class AcquisitionTimeout(SCPIError):
+    """The scope did not finish the single acquisition before the deadline."""
+
+
+@dataclass(frozen=True, eq=False)
+class Waveform:
+    """One channel record with matching one-dimensional float64 time and voltage arrays."""
+
+    time: NDArray[np.float64]
+    voltage: NDArray[np.float64]
+    channel: int
+    sample_interval: float
+    acquisition_id: str
+
+    @property
+    def sample_count(self) -> int:
+        """Number of samples in this record."""
+        return len(self.time)
+
+
+@dataclass(frozen=True)
+class _Preamble:
+    count: int
+    dtype: str
+    volts_per_code: float
+    voltage_offset: float
+    sample_interval: float
+    time_origin: float
+
+
+def _decode_preamble(data: bytes, channel: int) -> _Preamble:
+    if len(data) < 346 or not data.startswith(b"WAVEDESC"):
+        raise SCPIError("Missing or truncated Siglent waveform descriptor")
+    count = struct.unpack_from("<i", data, 116)[0]
+    scale, offset, codes_per_div = struct.unpack_from("<fff", data, 156)
+    adc_bits = struct.unpack_from("<h", data, 172)[0]
+    interval, delay = struct.unpack_from("<fd", data, 176)
+    timebase = struct.unpack_from("<h", data, 324)[0]
+    probe = struct.unpack_from("<f", data, 328)[0]
+    source = struct.unpack_from("<h", data, 344)[0]
+    if source != channel - 1:
+        raise SCPIError(f"Waveform descriptor did not identify channel {channel}")
+    if not (0 < count <= _MAX_SAMPLES and 0 < adc_bits <= 16
+            and 0 <= timebase < len(_TIMEBASE_SECONDS)):
+        raise SCPIError("Invalid waveform sample count, ADC width, or timebase")
+    if not all(math.isfinite(v) for v in (scale, offset, codes_per_div, interval, delay, probe)):
+        raise SCPIError("Non-finite waveform scaling metadata")
+    if min(scale, codes_per_div, interval, probe) <= 0:
+        raise SCPIError("Invalid waveform scaling metadata")
+    return _Preamble(
+        count, "<i2" if adc_bits > 8 else "i1", scale / codes_per_div * probe,
+        offset * probe, interval, delay - 5 * _TIMEBASE_SECONDS[timebase],
+    )
+
+
+def _channel(channel: int) -> int:
+    if type(channel) is not int or channel not in range(1, 5):
+        raise ValueError("channel must be an integer from 1 to 4")
+    return channel
+
+
+def _number(value: float, *, positive: bool = False) -> str:
+    if not math.isfinite(value) or (positive and value <= 0):
+        requirement = "a finite positive number" if positive else "a finite number"
+        raise ValueError(f"Expected {requirement}")
+    return format(value, ".15g")
+
+
+class SDS804XDriver:
+    """Control an SDS804X HD over TCP or USBTMC. Use exclusive access to the scope."""
+
+    def __init__(
+        self,
+        host: str | None = None,
+        *,
+        usb_resource: str | None = None,
+        port: int = 5025,
+        timeout: float = 5.0,
+        socket_factory: Callable[..., socket.socket] = socket.create_connection,
+    ) -> None:
+        """Select an Ethernet host or a USB VISA resource. Timeout is in seconds."""
+        _number(timeout, positive=True)
+        self._scpi = _make_connection(host, port, timeout, socket_factory, usb_resource)
+        self._lock = Lock()
+
+    def connect(self) -> None:
+        """Open the instrument connection."""
+        with self._lock:
+            self._scpi.connect()
+
+    def close(self) -> None:
+        """Release the connection. Repeated calls are safe."""
+        with self._lock:
+            self._scpi.close()
+
+    def __enter__(self) -> "SDS804XDriver":
+        self.connect()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        if exc_type is None:
+            self.close()
+        else:
+            with suppress(SCPIError):
+                self.close()
+
+    def identify(self) -> str:
+        """Return the instrument's manufacturer, model, serial, and firmware response."""
+        with self._lock:
+            return self._scpi.query("*IDN?")
+
+    def configure_channel(
+        self, channel: int, *, enabled: bool | None = None, coupling: str | None = None,
+        volts_per_div: float | None = None, offset: float | None = None,
+    ) -> None:
+        """Configure an analog channel. Scale is in volts/division and offset in volts."""
+        prefix = f":CHAN{_channel(channel)}"
+        commands = []
+        if coupling is not None:
+            coupling = coupling.upper()
+            if coupling not in {"AC", "DC", "GND"}:
+                raise ValueError("coupling must be AC, DC, or GND")
+            commands.append(f"{prefix}:COUP {coupling}")
+        if volts_per_div is not None:
+            commands.append(f"{prefix}:SCAL {_number(volts_per_div, positive=True)}")
+        if offset is not None:
+            commands.append(f"{prefix}:OFFS {_number(offset)}")
+        if enabled is not None:
+            commands.append(f"{prefix}:SWIT {'ON' if enabled else 'OFF'}")
+        with self._lock:
+            for command in commands:
+                self._scpi.write(command)
+
+    def set_timebase(self, seconds_per_div: float) -> None:
+        """Set the main horizontal scale in seconds per division."""
+        with self._lock:
+            self._scpi.write(f":TIM:SCAL {_number(seconds_per_div, positive=True)}")
+
+    def configure_edge_trigger(self, channel: int, *, level: float, slope: str = "rising") -> None:
+        """Configure the analog edge trigger source, voltage threshold, and slope."""
+        source = _channel(channel)
+        threshold = _number(level)
+        slopes = {"rising": "RIS", "falling": "FALL", "alternate": "ALT"}
+        if slope not in slopes:
+            raise ValueError("slope must be rising, falling, or alternate")
+        with self._lock:
+            self._scpi.write(":TRIG:TYPE EDGE")
+            self._scpi.write(f":TRIG:EDGE:SOUR C{source}")
+            self._scpi.write(f":TRIG:EDGE:SLOP {slopes[slope]}")
+            self._scpi.write(f":TRIG:EDGE:LEV {threshold}")
+
+    def measure(self, channel: int, item: str) -> float:
+        """Read a scalar from the scope's simple measurement subsystem."""
+        source = _channel(channel)
+        item = item.upper()
+        if item not in _MEASUREMENTS:
+            raise ValueError(f"item must be one of {', '.join(sorted(_MEASUREMENTS))}")
+        with self._lock:
+            self._scpi.write(f":MEAS:SIMP:SOUR C{source}")
+            self._scpi.write(f":MEAS:SIMP:ITEM {item},ON")
+            response = self._scpi.query(f":MEAS:SIMP:VAL? {item}")
+        try:
+            value = float(response)
+        except ValueError as exc:
+            raise SCPIError(f"Invalid {item} measurement: {response!r}") from exc
+        if not math.isfinite(value):
+            raise SCPIError(f"Invalid {item} measurement: {response!r}")
+        return value
+
+    def read_waveform(self, channel: int, *, trigger_timeout: float = 10.0) -> Waveform:
+        """Trigger a single acquisition and return one channel's waveform."""
+        return self.read_waveforms((channel,), trigger_timeout=trigger_timeout)[channel]
+
+    def read_waveforms(
+        self, channels: Iterable[int], *, trigger_timeout: float = 10.0,
+    ) -> dict[int, Waveform]:
+        """Trigger once and read enabled channels from the same stopped acquisition."""
+        requested = tuple(_channel(channel) for channel in channels)
+        if not requested or len(set(requested)) != len(requested):
+            raise ValueError("Provide at least one channel and no duplicates")
+        _number(trigger_timeout, positive=True)
+        with self._lock:
+            for channel in requested:
+                if self._scpi.query(f":CHAN{channel}:SWIT?").upper() not in {"ON", "1"}:
+                    raise SCPIError(f"Enable channel {channel} before acquiring its waveform")
+            self._scpi.write(":ACQ:SEQ OFF")
+            self._scpi.write(":ACQ:TYPE NORM")
+            self._scpi.write(":TRIG:MODE SING")
+            try:
+                self._wait_for_trigger(trigger_timeout)
+            except AcquisitionTimeout:
+                with suppress(SCPIError):
+                    self._scpi.write(":TRIG:STOP")
+                raise
+
+            self._scpi.write(":WAV:BYT LSB")
+            capture_id = uuid4().hex
+            records = {channel: self._fetch_waveform(channel, capture_id) for channel in requested}
+            if self._scpi.query(":TRIG:STAT?").upper() != "STOP":
+                raise SCPIError("Scope resumed acquisition during waveform readout")
+            return records
+
+    def _wait_for_trigger(self, timeout: float) -> None:
+        deadline = time.monotonic() + timeout
+        while True:
+            state = self._scpi.query(":TRIG:STAT?").upper()
+            if state == "STOP":
+                return
+            if state not in _TRIGGER_STATES:
+                raise SCPIError(f"Unexpected single-trigger state: {state!r}")
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise AcquisitionTimeout("Timed out waiting for single acquisition")
+            time.sleep(min(0.05, remaining))
+
+    def _fetch_waveform(self, channel: int, capture_id: str) -> Waveform:
+        self._scpi.write(f":WAV:SOUR C{channel}")
+        self._scpi.write(":WAV:STAR 0")
+        self._scpi.write(":WAV:INT 1")
+        preamble = _decode_preamble(self._scpi.query_block(":WAV:PRE?", 4096), channel)
+        dtype = np.dtype(preamble.dtype)
+        self._scpi.write(f":WAV:WIDT {'WORD' if dtype.itemsize == 2 else 'BYTE'}")
+        response = self._scpi.query(":WAV:MAXP?")
+        try:
+            max_points = int(response)
+        except ValueError as exc:
+            raise SCPIError(f"Invalid maximum waveform transfer size: {response!r}") from exc
+        if max_points <= 0:
+            raise SCPIError("Maximum waveform transfer size must be positive")
+        block_bytes = self._scpi.preferred_block_bytes
+        if block_bytes is not None:
+            max_points = min(max_points, block_bytes // dtype.itemsize)
+
+        voltage = np.empty(preamble.count, dtype=np.float64)
+        for start in range(0, preamble.count, max_points):
+            points = min(max_points, preamble.count - start)
+            self._scpi.write(f":WAV:POIN {points}")
+            self._scpi.write(f":WAV:STAR {start}")
+            byte_count = points * dtype.itemsize
+            data = self._scpi.query_block(":WAV:DATA?", byte_count)
+            if len(data) != byte_count:
+                raise SCPIError(f"Expected {byte_count} waveform bytes, received {len(data)}")
+            voltage[start:start + points] = np.frombuffer(data, dtype=dtype)
+        voltage *= preamble.volts_per_code
+        voltage -= preamble.voltage_offset
+        timestamps = np.arange(preamble.count, dtype=np.float64)
+        timestamps *= preamble.sample_interval
+        timestamps += preamble.time_origin
+        return Waveform(timestamps, voltage, channel, preamble.sample_interval, capture_id)
