@@ -6,7 +6,7 @@ This contract supersedes the general [analog synthesis interface](analog-synthes
 
 Agree on the compiler request/receipt and Pi contracts before implementation. B owns computer-side SSH, AHF transfer, remote command execution, and the Pi/FPAA worker. A owns instruments, acquisition, scoring, and the Embedded Arena check. Use the existing [Python Pi handoff](remote-pika.md#developer-handoff) and B's matching local fake to develop without Pi access. Keep the Pi session open during capture and record the raw status with the acquisition ID.
 
-B leads AD2 licensing, installation, COM, and vendor-side mapping. A leads independent and reverse-engineered compiler investigation and owns the host wrapper, fake backend, and output validation. Both review real and mock receipt fixtures. The known-AHF fallback records that file's own digest and physical capture provenance. Mock results stay in the scripted feedback demo.
+After initial independent bring-up, both developers work on AD2 installation, licensing, COM automation, the host wrapper, fake backend, and AHF export validation. Both investigate compiler alternatives and review real and mock receipt fixtures. The vendor expects to deliver AD2 on December 10. The known-AHF fallback records that file's own digest and physical capture provenance. Mock results stay in the scripted feedback demo.
 
 ## Candidate and profile
 

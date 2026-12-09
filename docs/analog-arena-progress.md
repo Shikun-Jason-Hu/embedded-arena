@@ -240,7 +240,7 @@ python -m unittest discover -s tests -v
 
 ## Remaining work from this checkpoint
 
-The [December 15 checklist](analog-demo-checklist.md) supersedes this checkpoint’s work order. B owns the Pi and FPAA checks below. A owns instrument verification and Embedded Arena work. The developers share compiler investigation and joint physical integration.
+The [December 15 checklist](analog-demo-checklist.md) supersedes this checkpoint’s work order. B owns the Pi and FPAA checks below. A owns instrument verification and Embedded Arena work. After initial independent bring-up, both developers share compiler investigation and implementation, final integration, physical experiments, debugging, and the December 15 demonstration.
 
 1. Physically validate the custom `PiKaDriver` in remapped mode. Load
    `4osc.ahf` with the Pi example above, confirm all three status lines,

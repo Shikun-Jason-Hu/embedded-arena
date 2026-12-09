@@ -19,15 +19,15 @@ Full physical synthesis depends on a verified compiler, target-compatible AHF, a
 
 | Owner | Deliverables |
 |---|---|
-| Developer A · instruments and benchmark | Scope and generator SCPI, validated waveform capture, Embedded Arena checks, mocks, scoring, AI automation, benchmark configuration, and evaluation. Own `compiler.py`, the host wrapper, fake backend, and output validation. Lead investigation of independent and reverse-engineered compilers. |
-| Developer B · Raspberry Pi and FPAA | Own the computer-side SSH client, file transfer, remote commands, Pi setup, SPI/GPIO, AHF loading, and status verification. Qualify existing `fpaa/remote.py` and its worker on the bench. Deliver a documented Python interface and mock/status fixtures to A. Verify first light with an approved existing AHF. Lead the AD2 installation, license and COM investigation, and own the vendor adapter and verified CAM/contact mapping if available. |
-| Both | Freeze Pi and compiler contracts before implementing components. Review both compiler investigations and shared test fixtures. Jointly qualify the target, wiring, capture settings, and conditional full or reduced-scope demo. |
+| Developer A · instruments and benchmark | Scope and generator SCPI, validated waveform capture, Embedded Arena checks, mocks, scoring, AI automation, benchmark configuration, and evaluation. |
+| Developer B · Raspberry Pi and FPAA | Own the computer-side SSH client, file transfer, remote commands, Pi setup, SPI/GPIO, AHF loading, and status verification. Qualify existing `fpaa/remote.py` and its worker on the bench. Deliver a documented Python interface and mock/status fixtures to A. Verify first light with an approved existing AHF. |
+| Both | Freeze Pi and compiler contracts before implementing components. After initial independent bring-up, jointly investigate compiler alternatives, install and qualify AD2, implement COM automation and the compiler wrapper and fake backend, and validate AHF exports. Work together on final integration, physical experiments, debugging, and the full or reduced-scope demo. |
 
-For the follow-on graph benchmark, B owns the proposed verified CAM catalog, board profile, Windows adapter notes, and vendor export fixtures. A owns the graph validator, compiler wrapper, capture and scoring modules, benchmark configuration, and harness tests. Keep the WSL launcher’s path translation and timeout recovery inside the compiler adapter. Verify the existing Docker sandbox and use the current LAN or USBTMC transport. B owns Pi client and worker compatibility work discovered during bench qualification.
+For the follow-on graph benchmark, both developers own the proposed verified CAM catalog, compiler mappings, graph and output validation, Windows adapter, wrapper, and compiler fixtures. B owns the board-side profile details. A owns capture and scoring, benchmark configuration, and harness tests. Keep the WSL launcher’s path translation and timeout recovery inside the compiler adapter. Verify the existing Docker sandbox and use the current LAN or USBTMC transport. B owns Pi client and worker compatibility work discovered during bench qualification.
 
 ## Daily milestones
 
-Follow the [December 9–15 schedule](analog-demo-checklist.md#dependencies-and-daily-milestones) for both developers. Use the December 11 compiler and bench evidence to select the demo track, December 12–13 for contingency, and December 14 for joint rehearsal.
+Follow the [December 9–15 schedule](analog-demo-checklist.md#dependencies-and-daily-milestones) for both developers. The vendor expects to deliver AD2 on December 10. Use the December 11 compiler and bench evidence to select the demo track, December 12–13 for contingency, and December 14 for joint rehearsal.
 
 ## Independent tests and end-to-end acceptance
 
@@ -47,7 +47,7 @@ Follow the [December 9–15 schedule](analog-demo-checklist.md#dependencies-and-
 
 | Risk | Detection and response |
 |---|---|
-| Wrong AD2 build, registration, bitness or hidden modal dialog | Probe directly and through the WSL check launch context by Dec 9, with deadlines and visible logs. Pin the tested build and CAM library. Run under the logged-in licensed desktop account. |
+| Wrong AD2 build, registration, bitness or hidden modal dialog | Probe together after software delivery and initial independent bring-up, both directly and through the WSL check launch context, with deadlines and visible logs. Pin the tested build and CAM library. Run under the logged-in licensed desktop account. |
 | Compile succeeds but no output or wrong chip | Validate target, master clock, IO mode, address, and export compatibility. Program the actual graph and inspect the wired waveform. Compare with the vendor sample separately. |
 | Resource or routing limits make the task infeasible | Prove two authored, physically distinct circuit variants within the pinned CAM/profile subset before committing target and tolerance. Return vendor diagnostics; leave design changes to the agent. |
 | Overlong scope acquisition or misleading score | Cap samples before allocation, verify total readout bounds, measure repeated noise/variance, and use deterministic validity gates. |

@@ -8,32 +8,30 @@
 
 - [ ] Own oscilloscope and function generator communication, SCPI commands, waveform acquisition, and measurement validation. Bring up each instrument independently using an approved reference signal or load.
 - [ ] Own Embedded Arena integration, benchmark fixtures and prompts, scoring, AI automation, and result evaluation. Test acquisition, invalid waveforms, scoring, feedback, and cleanup with mock hardware. Develop against Developer B's Python contract and fake without Pi access.
-- [ ] Own the Python compiler wrapper, receipt/AHF validation, and fake compiler backend. Share protocol fixtures with B and keep mocked output out of the physical path.
 
 ## Developer B · Raspberry Pi and FPAA
 
 - [ ] Own the entire Pi/FPAA subsystem, including the computer-side OpenSSH client path, remote file transfer and command execution, Pi setup, SPI/GPIO, AHF loading, and FPAA status verification. Reuse and qualify the existing remote controller and worker, implementing any missing pieces.
 - [ ] Deliver the documented Python interface and a local fake or contract fixture to A. Verify first light with a board-approved existing AHF such as the bundled `pikapy/4osc.ahf`. Record the AHF digest, wiring, raw status, capture reference, and lock release/reconnect.
-- [ ] Lead the AD2 installation, license, and COM probes. Own the vendor-side adapter and CAM/contact/target mapping if access is confirmed. Send A the sample job receipts, toolchain version, and verified mapping.
 
 ## Shared work
 
-- [ ] Agree on the Pi API, compiler job and output contract, and evidence requirements before component implementation. Review the compiler wrapper, fake backend, and output validation together.
-- [ ] Investigate AD2 installation, licensing, and COM automation together. A leads the independent and reverse-engineered compiler review, B checks target and AHF compatibility, and both review the evidence. Record each lead once with an owner and next check.
-- [ ] Integrate and verify together. B operates the Pi and confirms board state. A operates acquisition and scoring. Both review fixture compatibility, provenance, repeatability, and demo claims.
+- [ ] Agree on the Pi API, compiler job and output contract, and evidence requirements before component implementation. After the initial instrument and Pi tasks, jointly install and qualify AD2, investigate licensing and COM automation, implement the compiler wrapper and fake backend, and validate AHF exports and job receipts.
+- [ ] Investigate independent and reverse-engineered compiler alternatives together and record the compatibility evidence.
+- [ ] Work together on final system integration, physical experiments, debugging, and the demonstration. B operates the Pi and A operates acquisition and scoring during joint bench runs.
 
 ## Dependencies and daily milestones
 
-This is the canonical schedule for the December 15, 2026 demonstration. Agree on both interfaces first. After that, known-AHF Pi bring-up, SCPI validation, and mocked Embedded Arena work can proceed in parallel with compiler investigation. Full acceptance requires verified compiler output from each submission and a stable physical capture path. December 12–13 are contingency days.
+This is the canonical schedule for the December 15, 2026 demonstration. Agree on both interfaces first. Start with known-AHF Pi bring-up, SCPI validation, and mocked Embedded Arena work. These tasks can proceed without compiler access. The vendor expects to deliver AD2 on December 10. Begin shared compiler implementation after initial independent bring-up. AD2 installation and COM testing depend on software access. Full acceptance requires verified compiler output from each submission and a stable physical capture path. December 12–13 are contingency days.
 
 | Day | Developer A | Developer B | Joint exit evidence |
 |---|---|---|---|
-| Wed Dec 9 | Agree on contracts, check scope and generator access, and start the alternative compiler review. | Agree on contracts, check Pi setup and SSH identity, and start AD2 install/license/COM probes. | Python and job contracts agreed, approved first-light AHF identified, open compiler questions logged. |
-| Thu Dec 10 | Validate SCPI identity and reference acquisition, then build the fake bench and scoring tests. | Verify host command execution, AHF transfer, SPI/GPIO setup and known-AHF first light. Deliver Python usage and fake/status samples. | A can run locally with mocks. B records AHF digest, status, first-light signal, and session cleanup or the specific bench issue. |
-| Fri Dec 11 | Exercise compiler wrapper/output validation with fake receipts and run two scripted mock iterations. | Record AD2 licensing/COM findings, verify AHF loading and lock/reconnect, and provide any real export evidence. | Select the full, operator-assisted, or known-AHF track based on available evidence. Confirm scope settings and the Pi handoff. |
+| Wed Dec 9 | Check scope and generator access and start SCPI and reference-signal checks. | Check Pi setup, SSH identity, and SPI/GPIO access. | Agree on Python and compiler job contracts. Identify an approved first-light AHF. |
+| Thu Dec 10 | Finish initial SCPI and reference acquisition checks. | Finish initial SSH, transfer, and known-AHF programming checks. Share Python usage and fake/status samples. | Vendor software expected. After initial checks, begin joint installation and licensing checks if delivered. Record first-light evidence and any open gates. |
+| Fri Dec 11 | Validate benchmark scoring and feedback using mock hardware. | Confirm Pi status, lock cleanup, and reconnect. | Pair on COM, wrapper implementation, and AHF validation as access permits. Use fake receipts if software is pending. Select the demo track based on the evidence. |
 | Sat Dec 12 | If needed, address acquisition, scoring, or mock-feedback issues. | If needed, address SSH, SPI/GPIO, status, or vendor export issues. | Record recovered gates and any remaining blocker. |
-| Sun Dec 13 | If needed, rehearse evidence capture and benchmark presentation. | If needed, rehearse a clean known-AHF load and reset/reconnect. | Fallback is ready. Switch tracks only if the required compiler and bench gates pass. |
-| Mon Dec 14 | Run acquisition, scoring, and scripted then AI verification as the selected track permits. | Operate the Pi, verify status and wiring, and support any candidate-specific export. | Joint rehearsal with repeated physical traces and a record of unmet gates. |
+| Sun Dec 13 | If needed, rehearse evidence capture and benchmark presentation. | If needed, rehearse a clean known-AHF load and reset/reconnect. | Fallback is ready. Before the full-track AI rehearsal, require two candidate-matched physical captures, passing reference and failing buggy measurements, and a working scripted feedback loop. |
+| Mon Dec 14 | Run acquisition, scoring, and scripted then AI verification as the selected track permits. | Verify Pi programming, status, and wiring during captures. | Debug and integrate together, run repeat physical experiments, and rehearse the selected demo track. |
 | Tue Dec 15 | Present waveform results, benchmark behavior, and AI evidence. | Repeat the bench setup and present Pi first-light and status evidence. | Demonstrate the selected track and archive the artifacts and open issues. |
 
 ## Live demonstration and evidence
