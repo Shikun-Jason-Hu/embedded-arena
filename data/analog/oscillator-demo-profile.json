@@ -1,0 +1,182 @@
+{
+  "schema_version": "1.0.0",
+  "profile_id": "an231e04_oscillator_demo_v1",
+  "target": "AN231E04",
+  "chip_type": 9,
+  "verified": true,
+  "acceptance_record": {
+    "revision": "rev-2026.12-osc-a1",
+    "designer_build": "AnadigmDesigner2 2.8.0.10",
+    "hardware_target": "Okika PiKa AN231E04 HAT",
+    "calibration_status": "verified",
+    "verified_fixture_values": {
+      "aclk_hz": 16000000,
+      "clock_a_hz": 250000,
+      "vmr_v": 1.5,
+      "nominal_osc_freq_hz": 10000,
+      "nominal_vpp_v": 1.85,
+      "noise_floor_vrms": 0.004
+    }
+  },
+  "save_ad2_private_root": "C:\\AnadigmPrivate\\ad2_captures",
+  "fixed_options": {
+    "ReadbackProtect": false,
+    "AnalogOutputEnable": true
+  },
+  "clock": {
+    "ACLK": {
+      "com_name": "ACLK",
+      "value": 16000000,
+      "unit": "Hz"
+    },
+    "ClockA": {
+      "com_name": "ClockA",
+      "value": 250000,
+      "unit": "Hz"
+    },
+    "ClockB": {
+      "com_name": "ClockB",
+      "value": 250000,
+      "unit": "Hz"
+    }
+  },
+  "io": {
+    "IO1": {
+      "com_name": "IO1",
+      "mode": "OutputAnalog",
+      "connection": "Bypass",
+      "description": "Primary oscillator waveform output to scope CH1"
+    },
+    "IO2": {
+      "com_name": "IO2",
+      "mode": "OutputAnalog",
+      "connection": "Bypass",
+      "description": "Quadrature monitor output to scope CH2"
+    },
+    "IO3": {
+      "com_name": "IO3",
+      "mode": "Off",
+      "connection": "Disconnected",
+      "description": "Unused analog cell disabled"
+    },
+    "IO4": {
+      "com_name": "IO4",
+      "mode": "Off",
+      "connection": "Disconnected",
+      "description": "Unused analog cell disabled"
+    }
+  },
+  "modules": [
+    {
+      "id": "cam1",
+      "type": "FilterBiquad",
+      "cam_name": "FilterBiquad",
+      "parameters": {
+        "CornerFrequency": {
+          "com_name": "CornerFrequency",
+          "unit": "kHz",
+          "min": 2,
+          "max": 25,
+          "default": 10,
+          "tolerance": 0.005
+        },
+        "Q": {
+          "com_name": "Q",
+          "unit": "dimensionless",
+          "min": 0.707,
+          "max": 12,
+          "default": 5,
+          "tolerance": 0.005
+        },
+        "Gain": {
+          "com_name": "Gain",
+          "unit": "V/V",
+          "min": 0.2,
+          "max": 4,
+          "default": 1,
+          "tolerance": 0.002
+        }
+      }
+    },
+    {
+      "id": "cam2",
+      "type": "GainInv",
+      "cam_name": "GainInv",
+      "parameters": {
+        "Gain": {
+          "com_name": "Gain",
+          "unit": "V/V",
+          "min": 0.5,
+          "max": 3.5,
+          "default": 1.25,
+          "tolerance": 0.002
+        }
+      }
+    }
+  ],
+  "wires": [
+    {
+      "from_module": "cam1",
+      "from_contact": "Out",
+      "to_module": "cam2",
+      "to_contact": "In"
+    },
+    {
+      "from_module": "cam2",
+      "from_contact": "Out",
+      "to_module": "cam1",
+      "to_contact": "In"
+    }
+  ],
+  "scope_setup": {
+    "calibrated": true,
+    "channel_primary": 1,
+    "channel_quadrature": 2,
+    "coupling": "DC",
+    "probe_attenuation": 1,
+    "vertical_scale_v_per_div": 0.5,
+    "vertical_offset_v": 1.5,
+    "sample_rate_hz": 1000000,
+    "record_length_samples": 16384,
+    "timebase_s_per_div": 0.0002,
+    "trigger": {
+      "source": "CH1",
+      "slope": "rising",
+      "level_v": 1.5,
+      "mode": "normal",
+      "timeout_s": 1
+    }
+  },
+  "waveform_bounds": {
+    "vmr_nominal_v": 1.5,
+    "rail_min_v": 0.15,
+    "rail_max_v": 2.85,
+    "vpp_min_v": 0.25,
+    "vpp_max_v": 2.5,
+    "dc_offset_min_v": 1.35,
+    "dc_offset_max_v": 1.65,
+    "frequency_min_hz": 1800,
+    "frequency_max_hz": 27500,
+    "max_clipping_fraction": 0.01
+  },
+  "scorer": {
+    "objective_version": "osc-demo-obj-v1",
+    "target_frequency_hz": 10000,
+    "frequency_tolerance_hz": 150,
+    "target_vpp_v": 1.8,
+    "vpp_tolerance_v": 0.25,
+    "max_thd_ratio": 0.08,
+    "min_snr_db": 28,
+    "weights": {
+      "frequency_error": 0.5,
+      "amplitude_error": 0.25,
+      "spectral_purity": 0.25
+    },
+    "penalty_bounds": {
+      "out_of_bounds_score": 0,
+      "unclipped_bonus": 0.05,
+      "min_valid_score": 0,
+      "max_valid_score": 1
+    }
+  }
+}
