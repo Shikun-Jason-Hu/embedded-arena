@@ -19,7 +19,7 @@ There is no generic compiler or hardware registry. Check filenames and tool modu
 
 ## Windows compiler evidence
 
-AD2 licensing remains unresolved and no usable independent compiler has been verified. B leads local install, licensing and COM probes. A leads review of independent and reverse-engineered alternatives. Both review the evidence and AHF compatibility before the [December 11 demo decision](analog-demo-checklist.md#dependencies-and-daily-milestones). Bench bring-up and mock development proceed independently.
+AD2 licensing remains unresolved and no usable independent compiler has been verified. The vendor expects to deliver AD2 on December 10. After initial independent bring-up, both developers work on installation, licensing, COM automation, wrapper implementation and AHF export validation. Both review independent and reverse-engineered alternatives and assess AHF compatibility before the [December 11 demo decision](analog-demo-checklist.md#dependencies-and-daily-milestones). Bench bring-up and mock development proceed independently.
 
 | Question | Finding and remaining proof |
 |---|---|

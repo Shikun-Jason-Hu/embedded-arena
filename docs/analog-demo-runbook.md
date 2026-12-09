@@ -4,7 +4,7 @@ Run Ubuntu commands in the Embedded Arena checkout on the WSL Linux filesystem. 
 
 ## Execution order and owners
 
-Agree on the [interface handoff](analog-demo-interface.md#ownership-and-handoff) first. Follow the [daily schedule](analog-demo-checklist.md#dependencies-and-daily-milestones). Start with step 4 and A's local mock tests while compiler investigation proceeds. B leads the AD2 license, installation, COM and vendor adapter steps. A leads the independent compiler review and tests the wrapper and output validation with fake receipts. Run compiler-dependent steps 5–7 after qualifying candidate-matched export, the Pi handoff, and capture. B operates the Pi at integration and A runs the instruments and benchmark.
+Agree on the [interface handoff](analog-demo-interface.md#ownership-and-handoff) first. Follow the [daily schedule](analog-demo-checklist.md#dependencies-and-daily-milestones). Start with step 4 and A's local mock-hardware tests. The vendor expects to deliver AD2 on December 10. After initial independent bring-up, both developers work on installation, licensing, COM automation, the wrapper, and AHF validation. Start AD2-dependent steps when the software is available. Run steps 5–7 together once candidate-matched export, the Pi handoff, and capture are qualified. Both developers work on physical experiments, debugging and the demo. B operates the Pi and A runs the instruments and benchmark.
 
 ## 1. Install Windows, WSL and Docker prerequisites
 
@@ -135,7 +135,12 @@ After timeout inspect `${XDG_STATE_HOME:-$HOME/.local/state}/embedded-arena/anal
 
 Developer B configures the Pi as in [PiKa setup](pika-fpaa.md) and [remote deployment](remote-pika.md), including remapped SPI, lock, host key and authorized WSL key. For first light use the known oscillator AHF with its documented physical wiring. Substitute an absolute path to an approved AHF if the sibling checkout is absent.
 
+Set these bench-only variables even if the compiler is unavailable. Run from the repository root with its Python environment active. Substitute the verified endpoints.
+
 ```bash
+export ANALOG_DEMO_PI='pika-pi'
+export ANALOG_DEMO_PI_PYTHON='/home/pika/.venv/bin/python'
+export ANALOG_DEMO_SCOPE_HOST='REPLACE_WITH_SCOPE_IP'
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$ANALOG_DEMO_PI" 'uname -s'
 export DEMO_KNOWN_AHF="$(realpath ../pikapy/4osc.ahf)"
 python - <<'PY'
@@ -245,7 +250,7 @@ Inspect `compile-result.json` for compiler diagnostics, `run.log` for tool calls
 
 ## Reduced-scope demo on December 15
 
-If licensing or compiler verification blocks candidate export, B runs step 4 with an approved existing AHF and records its digest, status, and clean reconnect. A saves repeated physical traces with capture IDs, scope settings, and measured frequency and Vpp. A separately runs the scripted mock benchmark to demonstrate scoring and feedback. Review both sets of evidence together and list fresh candidate compilation and autonomous physical correction as unmet. If the bench cannot pass first light, present the verified stages and record the specific bench failure. If licensed manual exports are available for the exact candidates, use the [operator-assisted track](analog-demo-checklist.md#blockers-and-fallback) and preserve request and digest provenance.
+If licensing or compiler verification blocks candidate export, B runs step 4 with an approved existing AHF and records its digest, status, and clean reconnect. A saves repeated physical traces with capture IDs, scope settings, and measured frequency and Vpp. A separately runs the planned two-iteration mock benchmark with the compiler, Pi and scope replaced together in the test harness. Once the planned test exists, run `python -m unittest discover -s tests -p test_analog_demo_check.py -v` and save its feedback and score evidence. Physical HIL steps 5–7 require candidate exports. Review both sets of evidence together and list fresh candidate compilation and autonomous physical correction as unmet. If the bench cannot pass first light, present the verified stages and record the specific bench failure. If licensed manual exports are available for the exact candidates, use the [operator-assisted track](analog-demo-checklist.md#blockers-and-fallback). Capture both variants through step 4, substituting each candidate-matched AHF path, and preserve the request ID, source and AHF digests, operator steps, and acquisition IDs outside the automated HIL run.
 
 ## Local verification for this plan
 

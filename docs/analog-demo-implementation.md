@@ -5,15 +5,15 @@ This is a build plan. No production files listed below have been added in this p
 ## Proposed repository structure
 
 ```text
-scripts/windows/compile_an231e04.ps1                 new, B
+scripts/windows/compile_an231e04.ps1                 new, joint
 data/analog/oscillator-demo-profile.json              new, joint (A scope fields, B board fields)
 data/analog/oscillator-demo-buggy.json                new, A
 data/analog/oscillator-demo-reference.json            new, A, host-only
-embedded_arena/hardware/analog/compiler.py           new, A
+embedded_arena/hardware/analog/compiler.py           new, joint
 embedded_arena/hardware/analog/sds804x.py             existing, A
 embedded_arena/checks/analog_synthesis.py             new, A
 configs/benchmarks/analog/pika/oscillator/hil.yaml    new, A
-tests/test_analog_demo_compiler.py                    new, A
+tests/test_analog_demo_compiler.py                    new, joint
 tests/test_analog_demo_check.py                       new, A
 tests/test_sds804x.py                                 existing, A
 .env.example                                         existing, A
@@ -21,7 +21,9 @@ tests/test_sds804x.py                                 existing, A
 
 Keep the single PowerShell entry point and WSL compiler module because the interop lifecycle is independently testable. Put candidate validation, scope setup, capture scoring and evidence in the one demo check. A separate `circuit.py`, `capture.py`, CAM catalog, compile check and tool registration would add indirection for two parameters and two fixed wires. One profile and two source fixtures suffice. Put AI instructions in YAML and generate the scripted responses from those source fixtures for the smoke run. Use the existing runner, schemas, tool registry, AHF reader, and measurement helpers. B owns any SSH client or worker changes needed to pass physical verification.
 
-## Developer B · vendor compiler and board mapping
+## Shared · vendor compiler and AHF export
+
+After initial independent bring-up, both developers handle AD2 installation, licensing, COM, and AHF export validation. The vendor expects to deliver the software on December 10.
 
 ### `scripts/windows/compile_an231e04.ps1` (new)
 
@@ -40,21 +42,21 @@ Use a single script body. Called by `compile_circuit` or the operator. Read only
 
 Classify a known candidate-dependent vendor error as `rejected` and a license, activation, configuration, or unknown COM failure as `error`. Capture a bounded diagnostic with its current source path and applicable COM code. Use `finally` to quit the created COM instance without saving unintended changes, keeping the original diagnostic if cleanup also fails. Return a failure or nonzero exit if cleanup cannot be confirmed. After normal cleanup, write the receipt through a sibling temporary file and rename in the job directory. Successful receipt includes actual byte count and SHA-256. An optional per-job AD2 document is useful during bring-up and should be kept only under the private root. Example invocation, failure probes and timeout checks are in the [runbook](analog-demo-runbook.md).
 
-**Tests and completion.** Run standalone Windows tests for both profiles/fixtures, wrong profile ID, changed route, out-of-range value, export failure and following successful job. B inspects the saved reference graph. A captures both exports while B operates the Pi. Verify identical submitted values reach COM and one parameter change reaches the corresponding CAM. Show no old output or surviving owned process is used on timeout. The script is complete once direct Windows and WSL-launched jobs produce verified AHF and repeatably clean up.
+**Tests and completion.** Run standalone Windows tests for both profiles/fixtures, wrong profile ID, changed route, out-of-range value, export failure and following successful job. Both inspect the saved reference graph and validate both exports on the bench. A captures waveforms while B operates the Pi. Verify identical submitted values reach COM and one parameter change reaches the corresponding CAM. Show no old output or surviving owned process is used on timeout. The script is complete once direct Windows and WSL-launched jobs produce verified AHF and repeatably clean up.
 
 ## Joint profile and Developer A benchmark fixtures
 
-B supplies board, clock, IO, and CAM mapping. A owns scope settings, benchmark fixtures, and qualification measurements. Both approve the profile after a joint bench check.
+B supplies board, clock, and IO details. Both verify the compiler-side CAM mapping. A owns scope settings, benchmark fixtures, and qualification measurements. Both approve the profile after a joint bench check.
 
 ### `data/analog/oscillator-demo-profile.json` (new)
 
-Data only. No imports or functions. Follow the [profile contract](analog-demo-interface.md#candidate-and-profile). B verifies vendor keys, settings, units, physical IO, clock and board parameter ranges. A fills scope setup, safe waveform bounds and scorer parameters from calibration results. WSL reads the file for validation; PowerShell uses the trusted AD2 mapping. A missing, invalid or unverified profile raises a setup error before hardware. Unit tests build an illustrative profile in memory and test bad ranges and objective consistency. Example use is `ANALOG_DEMO_PROFILE="$PWD/data/analog/oscillator-demo-profile.json"`. Complete once revision, Designer build and verified physical fixture values match the acceptance record.
+Data only. No imports or functions. Follow the [profile contract](analog-demo-interface.md#candidate-and-profile). Both verify vendor keys, settings, and units. B verifies physical IO, clock, and board parameter ranges. A fills scope setup, safe waveform bounds and scorer parameters from calibration results. WSL reads the file for validation; PowerShell uses the trusted AD2 mapping. A missing, invalid or unverified profile raises a setup error before hardware. Unit tests build an illustrative profile in memory and test bad ranges and objective consistency. Example use is `ANALOG_DEMO_PROFILE="$PWD/data/analog/oscillator-demo-profile.json"`. Complete once revision, Designer build and verified physical fixture values match the acceptance record.
 
 ### `data/analog/oscillator-demo-buggy.json` and `data/analog/oscillator-demo-reference.json` (new)
 
 Data only. Use identical structure and change the two finite values. Both depend on the verified profile. The first file is copied into the sandbox as `circuit.json`. The second is the operator control for independent and scripted tests and is never seeded. Invalid fixtures fail validation; a buggy fixture must compile and produce a valid but out-of-tolerance capture. Test identical fixed graph, legal inputs, distinct values, real AHF exports and repeatable out-of-band versus in-band measurements. The [runbook](analog-demo-runbook.md) shows direct compiler and fixture submission commands.
 
-## Developer A · WSL compiler boundary and fake backend
+## Shared · WSL compiler boundary and fake backend
 
 ### `embedded_arena/hardware/analog/compiler.py` (new)
 
@@ -89,7 +91,7 @@ def compile_circuit(request: dict[str, Any], *, job_root: Path, script: Path,
 | `verify_export`, called only after compiler process exits normally | Read at most 16 KiB receipt, enforce shape and digest/ID/profile/build match. Require `backend == "ad2-com"`. Map valid rejection to candidate `CompileFailure` and valid error to infrastructure `CompileFailure` with receipt. For success check fixed name, regular file inside job and bounded bytes, length and SHA-256; call `read_ahf` and enforce SPI cap. Return matched receipt and exact ASCII bytes. Map malformed, stale, oversized or alternate backend data to infrastructure failure. | `verify_export(job, req, expected_build=build)`. Test successful parser fixture, rejection and diagnostic propagation, mock backend rejection, stale ID, mismatched digest/profile/build, missing/changed bytes, escaping symlink, invalid frame and oversized artifact. |
 | `compile_circuit`, called by `check` and operator standalone smoke | Resolve trusted paths; acquire POSIX file lock for the one compiler; refuse an outstanding recovery marker. Make a fresh private job, write the request, copy the validated trusted profile there as profile.json, translate the script/job/copied-profile paths, then set recovery marker before starting PowerShell. Run `[str(powershell), "-NoProfile", "-NonInteractive", "-File", script_win, job_win, profile_win]` with `shell=False`, cwd job, stdin disabled, and logs redirected to private files. Run with a deadline. Publish only verified raw bytes atomically at the iteration destination and return `CompiledAHF`. Preserve bounded diagnostic evidence. Keep recovery marker and job identity after timeout, ambiguous child exit or failed COM cleanup; a valid receipt after normal closure permits clearing it, including handled candidate rejection. Keep a failed or timed-out job out of future requests. Operator verifies Windows process identity and clean AD2 before clearing a stale marker. | `compile_circuit(req, job_root=root, script=script, profile_path=profile_path, powershell=ps, expected_build=build, destination=iter_dir/"design.ahf")`. Mock subprocess/wslpath for success/rejection/timeout/malformed receipt and shell argument checks. Assert no publication on failure and no second invocation with a recovery marker. Test cleanup after normal completion. |
 
-A implements a test-only fake backend with agreed success, rejection, stale-receipt, and timeout fixtures. Both developers review fixtures and validation. The physical check rejects mock receipts.
+Both developers implement a test-only fake backend with agreed success, rejection, stale-receipt, and timeout fixtures. Both developers review fixtures and validation. The physical check rejects mock receipts.
 
 Put the persistent `compiler.lock` and `recovery-required.json` in the operator-private WSL state directory `$XDG_STATE_HOME/embedded-arena/analog-demo` (default `~/.local/state/embedded-arena/analog-demo`). Keep only cross-OS files on the Windows volume. Marker records job path, request ID and observed Windows PID/start identity if available. `subprocess.run(timeout=...)` bounds the launcher wait; use file redirection so pipe EOF from a surviving Windows process cannot hold log collection. Do not claim that killing the WSL process kills COM. Setup and recovery commands live in the runbook. No generic compiler abstraction or service.
 
@@ -134,7 +136,7 @@ Use stage names `validate`, `compile`, `program`, `capture`, `score` and `eviden
 
 ### `embedded_arena/hardware/analog/sds804x.py` (existing)
 
-B adds a narrowly scoped optional `max_samples` keyword. Existing defaults remain. Internally, pass the validated limit to the existing preamble/readout path and reject before allocation or fetching data blocks. Use the existing `SCPIError` for an oversized instrument record, and `ValueError` for invalid operator arguments. No new imports needed. Existing trigger and I/O deadlines remain separate; with fixed depth and max_samples, qualify worst-case readout on the bench. Do not describe the trigger timeout as a wall-clock limit on the whole capture.
+A adds a narrowly scoped optional `max_samples` keyword. Existing defaults remain. Internally, pass the validated limit to the existing preamble/readout path and reject before allocation or fetching data blocks. Use the existing `SCPIError` for an oversized instrument record, and `ValueError` for invalid operator arguments. No new imports needed. Existing trigger and I/O deadlines remain separate; with fixed depth and max_samples, qualify worst-case readout on the bench. Do not describe the trigger timeout as a wall-clock limit on the whole capture.
 
 ```python
 def read_waveform(self, channel: int, *, trigger_timeout: float = 10.0,
@@ -147,7 +149,9 @@ def _fetch_waveform(self, channel: int, capture_id: str, *,
 
 Caller is `program_and_capture`; example `scope.read_waveform(1, max_samples=profile["scope"]["max_samples"])`. `read_waveforms` still rejects duplicates and triggers once. `_fetch_waveform` still decodes and scales the same record if admissible. Test one record exactly at cap, over cap with no data read, invalid caps including bool, and existing uncapped caller behavior. Complete after the existing suite and a real bounded capture pass.
 
-## Developer A · config, environment and tests
+## Config, environment and tests
+
+A owns benchmark configuration and integration tests. Both developers own compiler tests and provide the relevant settings for the shared operator environment.
 
 | File | Contents, dependencies, usage and done condition |
 |---|---|
