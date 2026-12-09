@@ -19,6 +19,8 @@ There is no generic compiler or hardware registry. Check filenames and tool modu
 
 ## Windows compiler evidence
 
+AD2 licensing remains unresolved and no usable independent compiler has been verified. B leads local install, licensing and COM probes. A leads review of independent and reverse-engineered alternatives. Both review the evidence and AHF compatibility before the [December 11 demo decision](analog-demo-checklist.md#dependencies-and-daily-milestones). Bench bring-up and mock development proceed independently.
+
 | Question | Finding and remaining proof |
 |---|---|
 | AN231E04 target and COM activation | The `fpaa-tools` author reports testing the 32-bit AD2 installation on July 3, 2026. The ProgID is `AnadigmDesigner2.Application`. The documented call `Workspace.Chips.Add(9, name)` creates the AN231E04 target. The author checked the enum against an installed AN231 example. Verify activation, registration, process bitness, and target identity on our Windows installation. |

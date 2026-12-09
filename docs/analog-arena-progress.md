@@ -238,12 +238,14 @@ python -m unittest discover -s tests -v
   `calculate_amplitude(voltage)`, `calculate_peak_to_peak(voltage)`,
   `calculate_rms(voltage)`, and `calculate_offset(voltage)`.
 
-## Remaining work, in priority order
+## Remaining work from this checkpoint
+
+The [December 15 checklist](analog-demo-checklist.md) supersedes this checkpoint’s work order. B owns the Pi and FPAA checks below. A owns instrument verification and Embedded Arena work. The developers share compiler investigation and joint physical integration.
 
 1. Physically validate the custom `PiKaDriver` in remapped mode. Load
    `4osc.ahf` with the Pi example above, confirm all three status lines,
    and compare the FPAA1 waveform with the official-script result before
-   leaving the context. **This is the first task for the next session.**
+   leaving the context.
 2. Deploy and physically validate the SSH programming and status controller.
    The implementation and mocked tests are already in this checkpoint. Check
    that the board remains active during scope capture inside one SSH session.
@@ -261,5 +263,4 @@ output limits. Bench checks remain open for generator output levels and
 shutdown, custom PiKa programming, SSH session behavior, and synchronized
 multi-channel timing. The scope has a native Linux text identification
 result. Native Linux binary acquisition and a native driver transport
-remain unverified. Postpone advanced waveform diagnostics, SPICE,
-compiler work, autonomous circuit synthesis, and power/resource optimization.
+remain unverified. Advanced waveform diagnostics, SPICE, and power/resource optimization are outside the December 15 demo scope.

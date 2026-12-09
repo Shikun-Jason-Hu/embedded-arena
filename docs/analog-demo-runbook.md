@@ -2,6 +2,10 @@
 
 Run Ubuntu commands in the Embedded Arena checkout on the WSL Linux filesystem. Steps marked **after implementation** depend on the [proposed files](analog-demo-implementation.md). The CLI syntax is from the current repository. Windows, WSL2 and physical tests are unverified locally.
 
+## Execution order and owners
+
+Agree on the [interface handoff](analog-demo-interface.md#ownership-and-handoff) first. Follow the [daily schedule](analog-demo-checklist.md#dependencies-and-daily-milestones). Start with step 4 and A's local mock tests while compiler investigation proceeds. B leads the AD2 license, installation, COM and vendor adapter steps. A leads the independent compiler review and tests the wrapper and output validation with fake receipts. Run compiler-dependent steps 5–7 after qualifying candidate-matched export, the Pi handoff, and capture. B operates the Pi at integration and A runs the instruments and benchmark.
+
 ## 1. Install Windows, WSL and Docker prerequisites
 
 In elevated Windows PowerShell, install Ubuntu if needed, restart if prompted, then confirm the distro version.
@@ -129,7 +133,7 @@ After timeout inspect `${XDG_STATE_HOME:-$HOME/.local/state}/embedded-arena/anal
 
 ## 4. Verify Pi and scope independently
 
-Configure the Pi as in [PiKa setup](pika-fpaa.md) and [remote deployment](remote-pika.md), including remapped SPI, lock, host key and authorized WSL key. For first light use the known oscillator AHF with its documented physical wiring. Substitute an absolute path to an approved AHF if the sibling checkout is absent.
+Developer B configures the Pi as in [PiKa setup](pika-fpaa.md) and [remote deployment](remote-pika.md), including remapped SPI, lock, host key and authorized WSL key. For first light use the known oscillator AHF with its documented physical wiring. Substitute an absolute path to an approved AHF if the sibling checkout is absent.
 
 ```bash
 ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$ANALOG_DEMO_PI" 'uname -s'
@@ -144,16 +148,16 @@ with RemotePiKaController(os.environ["ANALOG_DEMO_PI"],
 PY
 ```
 
-Alternatively on the Pi, from its Embedded Arena checkout, run `PYTHONPATH=. python3 examples/load_pika_configuration.py --chip-select-mode remapped /path/to/known.ahf`. Use one controller at a time. Expect `err_b` high. Confirm waveform separately while the controller stays open.
+Alternatively on the Pi, from its Embedded Arena checkout, run `PYTHONPATH=. python3 examples/load_pika_configuration.py --chip-select-mode remapped /path/to/known.ahf`. Use one controller at a time. Record the AHF digest and all three raw status fields. Expect `err_b` high and compare the other readings with the fixture expectations. Confirm the physical waveform while the controller stays open.
 
-For scope-only testing use the scope's probe compensation signal if available, or another approved stable signal on this bench. Verify the probe attenuation and coupling. In a second WSL terminal, run the scope example with actual verified scale and trigger settings. Numbers below are bring-up placeholders.
+Developer A checks scope and generator identity and SCPI control independently. Use the scope probe compensation signal or an approved generator signal and verify the generator settings and output shutdown. [Function generator setup](sdg1022x.md) Verify the probe attenuation and coupling. In a second WSL terminal, run the scope example with actual verified scale and trigger settings. Numbers below are bring-up placeholders.
 
 ```bash
 PYTHONPATH=. python examples/check_sds804x.py "$ANALOG_DEMO_SCOPE_HOST" \
   --channels 1 --volts-per-div 0.5 --seconds-per-div 0.00005 --trigger-level 0
 ```
 
-Expect scope ID, acquisition ID, sample count and interval. For USB/IP replace the host argument with `--usb "$ANALOG_DEMO_SCOPE_USB"`. Repeat twice on the actual FPAA output to verify re-arming, then measure each approved compiled fixture with the same bench settings. Verify the Pi lock releases after close.
+Expect scope ID, acquisition ID, sample count and interval. For USB/IP replace the host argument with `--usb "$ANALOG_DEMO_SCOPE_USB"`. Repeat twice on the actual FPAA output to verify re-arming. When compiled fixtures are available, measure them with the same bench settings. Verify the Pi lock releases after close.
 
 ## 5. Run the HIL check without an AI model
 
@@ -238,6 +242,10 @@ PY
 ```
 
 Inspect `compile-result.json` for compiler diagnostics, `run.log` for tool calls and failures, and `iter_result.json` and `summary.json` for physical metrics and scores. Archive source snapshots, compiler receipts, AHF digests and acquisition IDs. Follow the [live presentation checklist](analog-demo-checklist.md#live-demonstration-and-evidence).
+
+## Reduced-scope demo on December 15
+
+If licensing or compiler verification blocks candidate export, B runs step 4 with an approved existing AHF and records its digest, status, and clean reconnect. A saves repeated physical traces with capture IDs, scope settings, and measured frequency and Vpp. A separately runs the scripted mock benchmark to demonstrate scoring and feedback. Review both sets of evidence together and list fresh candidate compilation and autonomous physical correction as unmet. If the bench cannot pass first light, present the verified stages and record the specific bench failure. If licensed manual exports are available for the exact candidates, use the [operator-assisted track](analog-demo-checklist.md#blockers-and-fallback) and preserve request and digest provenance.
 
 ## Local verification for this plan
 

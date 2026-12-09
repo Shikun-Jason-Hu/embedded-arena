@@ -6,6 +6,15 @@ It holds SPI, GPIO, and an exclusive Linux file lock while the scope takes
 measurements. Keep the remote controller open through the full measurement
 window. A status read samples the GPIO inputs without resetting the board.
 
+## Developer handoff
+
+Developer B owns the entire computer-to-FPAA path. That includes OpenSSH on the computer, file transfer through the worker protocol, remote commands, Pi setup, SPI/GPIO, AHF programming, and status. B has physical Pi access and qualifies the existing controller before handing it off. A develops against the same callable interface using a local fake or contract fixture supplied by B.
+
+- Import `RemotePiKaController` from `embedded_arena.hardware.analog.fpaa.remote`. The host check uses `RemotePiKaController(host, remote_python=..., timeout=...)` as a context manager, calls `load_configuration(path) -> PiKaStatus`, captures while the session remains open, and calls `get_status() -> PiKaStatus`. Exiting releases the worker and board lock.
+- The input is a host-side path to an approved AHF. Status exposes the raw Boolean fields `cfgflg_b`, `activate`, and `err_b`. B documents fixture-specific expected readings and provides samples for success, configuration failure, busy board, and timeout. Recover uncertain board state before another physical attempt.
+- B hands off the operator SSH alias, remote Python path, timeout and recovery behavior, approved AHF identity and digest, and verified wiring and status. Keep credentials in the operator environment. A's mock tests require only the fake and local fixtures.
+- First light uses an existing board-approved AHF. B records the programming receipt or status, observed signal, and clean reconnect. A and B jointly verify waveform capture inside the open Pi session.
+
 ## Deploy
 
 1. On the Pi, apply the remapped SPI overlay and confirm the service

@@ -1,8 +1,8 @@
 # Analog synthesis implementation plan
 
-**Deadline: Tuesday, December 15, 2026.** Deliver one reproducible physical benchmark for a steady-state oscillator. The agent authors a CAM graph with at least two connected modules on the measured signal path, compiles it, sees diagnostic and physical feedback, edits it, and achieves a repeatable measured improvement. The board profile fixes IO and bench wiring. The grader checks frequency and waveform validity. Run the harness in WSL2 Ubuntu with a native Windows AD2 subprocess via WSL interop and Docker Desktop for agent commands. Use Linux OpenSSH over Wi-Fi to the Pi. Prefer LAN SCPI for first light and qualify USB/IP only if needed.
+**Target demonstration: Tuesday, December 15, 2026.** The release demo uses the fixed oscillator/amplifier benchmark in the [demo design](analog-demo-design.md). The authored CAM-graph synthesis described in this document is follow-on scope. The December 15 demo has a reduced-scope known-AHF and mock path if fresh candidate compilation remains unavailable. Use WSL2 Ubuntu and Docker Desktop for the harness, Linux OpenSSH for Pi communication, and LAN SCPI for first light where available.
 
-See the [investigation](analog-synthesis-investigation.md) for evidence and the [interface specification](analog-synthesis-interface.md) for acceptance contracts.
+See the [investigation](analog-synthesis-investigation.md) for compiler evidence and the [interface specification](analog-synthesis-interface.md) for synthesis contracts. The [demo checklist](analog-demo-checklist.md) owns the daily schedule and December 15 decision gates.
 
 ## Starting point and critical path
 
@@ -13,55 +13,21 @@ See the [investigation](analog-synthesis-investigation.md) for evidence and the 
 | External evidence only | COM on one upstream Windows build; API calls for chip/CAM creation, parameters, contacts and AHF export. |
 | Missing | Proof of COM activation from WSL, verified CAM catalog and HAT profile, WSL compiler launcher, source validator, combined benchmark check and scoring, controlled acquisition limits, and the first measured authored-circuit loop. |
 
-The critical path is **licensed Windows activation → two-CAM graph export → PiKa-compatible AHF on the intended chip → scope readback → scored feedback and revision**. WSL/Docker checks, compiler adapter work, and bench bring-up can proceed independently using contract fixtures and the known oscillator AHF, respectively. Known AHF and fake compiler results are test fixtures only. Production scoring requires an AHF freshly generated from the submitted graph.
+Full physical synthesis depends on a verified compiler, target-compatible AHF, a stable Pi session, and validated acquisition. The Pi and instruments can be qualified with an approved existing AHF. The harness, benchmark, and compiler wrapper can be tested with contract fixtures before a compiler or Pi is available. AD2 licensing remains unresolved and no usable independent compiler has been verified.
 
 ## Ownership and proposed files
 
-Paths below are relative to the Embedded Arena checkout. This plan adds no production code yet.
+| Owner | Deliverables |
+|---|---|
+| Developer A · instruments and benchmark | Scope and generator SCPI, validated waveform capture, Embedded Arena checks, mocks, scoring, AI automation, benchmark configuration, and evaluation. Own `compiler.py`, the host wrapper, fake backend, and output validation. Lead investigation of independent and reverse-engineered compilers. |
+| Developer B · Raspberry Pi and FPAA | Own the computer-side SSH client, file transfer, remote commands, Pi setup, SPI/GPIO, AHF loading, and status verification. Qualify existing `fpaa/remote.py` and its worker on the bench. Deliver a documented Python interface and mock/status fixtures to A. Verify first light with an approved existing AHF. Lead the AD2 installation, license and COM investigation, and own the vendor adapter and verified CAM/contact mapping if available. |
+| Both | Freeze Pi and compiler contracts before implementing components. Review both compiler investigations and shared test fixtures. Jointly qualify the target, wiring, capture settings, and conditional full or reduced-scope demo. |
 
-| Owner | File or deliverable | Work |
-|---|---|---|
-| **Developer 1 · Windows compiler** | `scripts/windows/compile_an231e04.ps1` | Probe local AD2; implement strict graph-to-COM translation, fresh workspace, parameter and wiring operations, format-0 export, private local job files and diagnostic locations. Document COM activation, account/license, version and cleanup. |
-| Developer 1 | `data/analog/verified_cam_catalog.json`, `data/analog/pika_an231e04_profile.json` | Record verified parameters and units, useful complementary CAMs, contacts, options, clocks, physical IO aliases and single-chip targeting. Review the clock and wiring with Developer 2. |
-| Developer 1 | `tests/fixtures/analog/`, `docs/analog-synthesis-windows.md` | Publish small protocol request/response and invalid-design fixtures, with artifact redistribution checked. Document local PowerShell smoke tests and operator-assisted export. |
-| **Developer 2 · WSL harness and bench** | `embedded_arena/hardware/analog/circuit.py`, `compiler.py` | Implement model/catalog validation and bounded WSL interop launcher plus artifact validation. Supply fake compiler using shared protocol fixtures. |
-| Developer 2 | `embedded_arena/checks/analog_synthesis.py`, `embedded_arena/hardware/analog/capture.py` | Own the end-to-end host lifecycle, acquisition and scoring, artifact provenance and agent feedback. Reuse existing Pi client and scope transports. Modify `sds804x.py` only for needed caller bounds and safe readout deadline enforcement. |
-| Developer 2 | `configs/benchmarks/analog/pika/oscillator/hil.yaml`, `tests/test_analog_synthesis.py`, `tests/test_analog_compiler.py`, `tests/test_analog_circuit.py` | Seed the capability catalog and format instructions, fix `analog_bench` via params, add unit/integration coverage, and exercise two or more model iterations. Extend `tests/test_sds804x.py` for new readout bounds. |
-| Both | `.env.example`, `docs/README.md`, bench run notes | Document endpoint setup, run command, wiring and recovery. Record device, software and CAM-library versions, outputs, known limits and ownership for lab handoff. |
-
-### Minimum compatibility work
-
-The selected Linux runtime retains the repository's existing sandbox, POSIX SSH pipe handling, paths and Linux USBTMC stack. No compatibility edits are currently indicated in `run.py`, `schemas.py`, `sandbox/sandbox.py`, `fpaa/remote.py`, the provider adapters or the tool registry. Keep the generic host helper unchanged and add WSL path translation and Win32 timeout recovery within the proposed compiler adapter. Run the actual sandbox before assuming Docker integration works with this installation. If the scope's reported depth cannot be bounded by bench settings, make the optional acquisition limit in `sds804x.py` with its driver tests. LAN and WSL USB use the existing transport selection. No Windows VISA or CI port is required for this milestone.
-
-### Developer 1 checklist
-
-- [ ] Activate AD2 under the deployment account, confirm chip enum and installed vendor sample, and export a minimal circuit. Repeat via WSL subprocess while logged into the same licensed Windows account.
-- [ ] Demonstrate that two CAM instances, a nondefault parameter, a CAM-to-CAM edge, and an output-cell connection survive export. Change a parameter and independently change a wire. Verify the actual vendor design and artifact provenance for each request.
-- [ ] Exercise a candidate error and a COM failure, including an invalid contact or out-of-range value and a forced timeout. Confirm fresh job directories and that the next request completes after cleanup.
-- [ ] Deliver the pinned catalog/profile and a single-command Windows smoke workflow. Test repeated WSL interop launches, paths with spaces, Unicode diagnostics and COM recovery after a bounded timeout. Establish actual process ownership in the Windows session.
-- [ ] If COM fails, provide the request-matched operator export procedure. Keep any unsupported COM behavior out of the published capability catalog.
-
-### Developer 2 checklist
-
-- [ ] Verify real Docker sandbox isolation and Linux OpenSSH from WSL against the bench. Run direct LAN scope first light or qualify USB/IP if LAN is unavailable.
-- [ ] Freeze the interface with Developer 1 and implement the host path against fake compile responses and physical-device fakes.
-- [ ] Prove known-AHF first light and two consecutive scope captures over the chosen transport. Confirm wired output, scope scaling, capture depth, sample interval and context lifetime.
-- [ ] Wire the local COM adapter into the WSL check. Enforce that bad responses cannot trigger a Pi reset or program a prior result.
-- [ ] Run scripted feedback iterations and then a real agent benchmark. Archive source diffs, receipts, waveforms, metrics, check scores and target-error change.
-- [ ] Run config validation, docs link checks and the existing and new mocked tests. Record separate evidence for fallback/manual and fully automated runs.
+For the follow-on graph benchmark, B owns the proposed verified CAM catalog, board profile, Windows adapter notes, and vendor export fixtures. A owns the graph validator, compiler wrapper, capture and scoring modules, benchmark configuration, and harness tests. Keep the WSL launcher’s path translation and timeout recovery inside the compiler adapter. Verify the existing Docker sandbox and use the current LAN or USBTMC transport. B owns Pi client and worker compatibility work discovered during bench qualification.
 
 ## Daily milestones
 
-| Date | Developer 1 | Developer 2 | Exit evidence |
-|---|---|---|---|
-| Tue Dec 8 | Confirm licensed installer, account and COM registration; read installed sample. | Freeze request/result contract and inspect HAT and scope access. | Shared fixtures and exact bench target; Windows activation result logged. |
-| Wed Dec 9 | Locally export minimal circuit, then exercise CAM-to-CAM and output connections. Probe COM from WSL under the bench account. | Run the actual Docker sandbox, Pi SSH identity probe and scope reference capture. Verify the interop/job directory is absent from the sandbox. | **Decision gate:** approve WSL-launched COM and Pi SSH after smoke tests. Start operator-export fallback if COM fails. Use LAN if USB stalls and LAN is available. |
-| Thu Dec 10 | Complete the local job interface and two graph variants; deliver catalog/profile. | Complete WSL launcher, AHF checks and HIL skeleton with fakes; test acquisition bounds and score. | WSL check validates the locally produced AHF; graph changes reach compiler; fixture problem scope finalized. |
-| Fri Dec 11 | Fix Windows diagnostics, clocks, IO mapping and timeout recovery. | Program fresh Windows output on Pi and capture it through the check. Run one deliberate rejected candidate. | First measured authored graph and proof failed builds do not touch the Pi. |
-| Sat Dec 12 | Buffer for registration, COM session or export mismatches. | Buffer for trigger, depth, wiring or scaling issues. | If needed, demonstrate the same physical path with request-matched operator export. |
-| Sun Dec 13 | Verify clean-start and subsequent requests; document limitations. | Verify measurement repeatability and feedback loop with scripted responses. | Two consecutive valid captures, scoring tests, and feedback visible to the next iteration. Weekend work is contingency. |
-| Mon Dec 14 | Support live Windows automation and rerun the Windows smoke suite. | Run a real agent trial. Record authored topology, diagnostic correction and reduced frequency error beyond bench variability. | Full artifact trail for compile, program, capture and revision. |
-| Tue Dec 15 | Reproduce Windows setup and publish version/license requirements and fallback guide. | Reproduce clean end-to-end acceptance, run checks and hand off evidence. | Demo and explicit record of passed and unresolved gates. |
+Follow the [December 9–15 schedule](analog-demo-checklist.md#dependencies-and-daily-milestones) for both developers. Use the December 11 compiler and bench evidence to select the demo track, December 12–13 for contingency, and December 14 for joint rehearsal.
 
 ## Independent tests and end-to-end acceptance
 
@@ -69,7 +35,7 @@ The selected Linux runtime retains the repository's existing sandbox, POSIX SSH 
 
 **WSL harness without instruments.** Use `unittest` with fake compiler subprocesses, temporary sandbox and iteration directories, Pi context fakes, and fabricated scope waveforms. Exercise duplicate keys, path escape, unknown CAM, request correlation mismatch, bad AHF/hash, stale output, nonfinite samples, trigger timeout, partial connection cleanup, score boundaries, and feedback propagation. Use the scripted CLI adapter for a deterministic two-iteration runner test. Use Linux subprocess fakes for response and timeout tests and the Win32 probe below for interop process cleanup. Independently run known-good AHF via WSL OpenSSH and capture over the selected scope route without waiting for the compiler. Verify actual Docker Desktop read/write and isolation with a scripted agent before using paid model calls. [Scripted CLI example](../examples/cli_smoke_gradient_flow.jsonl), [existing scope tests](../tests/test_sds804x.py), [existing remote tests](../tests/test_remote_pika.py).
 
-**Release acceptance on physical devices.**
+**Follow-on authored-graph acceptance on physical devices.**
 
 1. Start with the catalog and source schema in the sandbox. An agent writes a graph containing at least two connected CAMs and routes its output using the fixed wiring profile. Retain the submitted source and verify it contains the claimed graph.
 2. Introduce a deliberate source or vendor compile error in a scripted trial. Verify agent-facing location/message and zero programming commands. Submit a corrected candidate and require a new request and verified AHF.
@@ -90,7 +56,7 @@ The selected Linux runtime retains the repository's existing sandbox, POSIX SSH 
 
 **If USB qualification stalls**, use LAN SCPI. If interop executable lookup fails, use the trusted Windows PowerShell path under `/mnt/c/Windows` and check WSL interop settings. If native COM succeeds but WSL-launched COM fails, run the same one-shot script manually from the licensed Windows desktop against the private job directory while investigating identity, bitness and dialogs. Report this as an operator-assisted result. If Docker Desktop integration is unavailable, diagnose the distro integration first. Do not run agent commands directly in WSL as a substitute for isolation.
 
-**If COM automation itself fails**, keep the same request/result schema and use an operator-assisted compiler adapter. An operator opens a fresh AN231E04 design, implements the submitted modules, parameters and edges exactly, saves the source design for audit, and exports the matching primary AHF. Place the export and local receipt in that job directory with backend `operator-ad2`, circuit digest, and request ID. Verification, programming, acquisition, scoring, and model feedback remain the same. This can demonstrate physical iterative design by the deadline with human compilation. If no vendor path can export arbitrary submitted graphs, deliver the mocked compile loop and separate known-AHF bench evidence and report end-to-end synthesis as blocked.
+**If COM automation itself fails**, keep the same request/result schema and use an operator-assisted compiler adapter. An operator opens a fresh AN231E04 design, implements the submitted modules, parameters and edges exactly, saves the source design for audit, and exports the matching primary AHF. Place the export and local receipt in that job directory with backend `operator-ad2`, circuit digest, and request ID. Verification, programming, acquisition, scoring, and model feedback remain the same. This can demonstrate physical iterative design by the deadline with human compilation. If fresh candidate export is unavailable, follow the [reduced-scope demo](analog-demo-checklist.md#blockers-and-fallback).
 
 ## Proof-of-concept runbook
 
@@ -307,7 +273,7 @@ This is a deployment smoke test. Review the configured mount and environment lis
 
 ### E. Pi SSH and scope capture
 
-Set up the Pi worker as in [remote deployment](remote-pika.md), including known host key, authorized key, remapped SPI and lock permissions. Set a real SSH alias with Linux OpenSSH inside WSL. First test authentication independently of the worker.
+Developer B sets up and verifies the Pi worker as in [remote deployment](remote-pika.md), including known host key, authorized key, remapped SPI and lock permissions. Set a real SSH alias with Linux OpenSSH inside WSL. First test authentication independently of the worker.
 
 ```bash
 export POC_PI='pika-pi'
@@ -324,7 +290,7 @@ with RemotePiKaController(os.environ["POC_PI"],
 PY
 ```
 
-In a second WSL terminal with the same Python environment, set the instrument IP and use settings verified for the wired output. The example calls `*IDN?` and captures once. Run it twice while the Pi connection is open.
+Developer A uses a second WSL terminal with the same Python environment to set the instrument IP and use settings verified for the wired output. The example calls `*IDN?` and captures once. Run it twice while the Pi connection is open.
 
 ```bash
 export POC_SCOPE_IP='REPLACE_WITH_SCOPE_IP'

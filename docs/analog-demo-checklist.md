@@ -1,45 +1,44 @@
 # Two-developer delivery checklist
 
-**Deadline: Tuesday, December 15, 2026.** Full acceptance requires a physical buggy baseline and an agent-generated correction that passes both measured bands. A successful compiler probe, scripted rewrite or mock test is evidence of its own stage.
+**Target demonstration: Tuesday, December 15, 2026.** Full acceptance requires a physical buggy baseline and an agent-generated correction that passes both measured bands. A successful compiler probe, scripted rewrite or mock test is evidence of its own stage.
 
 [Design and bench choices](analog-demo-design.md) · [File and function assignments](analog-demo-implementation.md) · [Shared contracts](analog-demo-interface.md) · [Commands](analog-demo-runbook.md)
 
-## Developer A · Windows compiler and fixed circuit
+## Developer A · Instruments and Embedded Arena
 
-Estimated 3–4 focused workdays plus bench coordination.
+- [ ] Own oscilloscope and function generator communication, SCPI commands, waveform acquisition, and measurement validation. Bring up each instrument independently using an approved reference signal or load.
+- [ ] Own Embedded Arena integration, benchmark fixtures and prompts, scoring, AI automation, and result evaluation. Test acquisition, invalid waveforms, scoring, feedback, and cleanup with mock hardware. Develop against Developer B's Python contract and fake without Pi access.
+- [ ] Own the Python compiler wrapper, receipt/AHF validation, and fake compiler backend. Share protocol fixtures with B and keep mocked output out of the physical path.
 
-- [ ] **0.5–1 day · COM and WSL activation.** Verify registered AD2 build, licensed account, process bitness, WSL launch and format-0 export. Exercise a local failure and recovery. Finish with a fresh AHF and matching compiler build evidence.
-- [ ] **1 day · Fixed circuit and profile.** Verify one oscillator and one amplifier, preferably GainInv when compatible. Record real keys, contacts, input/output compatibility, options, clock and IO settings, legal parameter ranges and units. Verify chip/address and physical output wiring with B. No profile receives `verified: true` while mappings remain placeholders.
-- [ ] **1 day · Restricted PowerShell compiler.** Own `scripts/windows/compile_an231e04.ps1`. Implement the exact job contract and two fixed routes. Export and compare the reference and mistuned graph. Reject unknown fields, wiring and invalid settings, and verify process cleanup.
-- [ ] **0.5–1 day · Qualification.** Own `data/analog/oscillator-demo-profile.json`, `oscillator-demo-buggy.json`, and `oscillator-demo-reference.json` (all under `data/analog/`). With B, repeat three fresh captures per fixture, publish calibration values, prove the buggy case misses both bands and the reference passes both, and freeze revision. Keep the reference out of the sandbox seed.
-- [ ] **Handoff.** Record PowerShell path, AD2/library build, actual parameter units/bounds and contact mappings, profile ID, known settings, sample valid and rejected receipts, and physical wiring/measurement evidence. Confirm B can compile both fixtures without editing the Windows script.
+## Developer B · Raspberry Pi and FPAA
 
-## Developer B · WSL launcher, measurement and benchmark
+- [ ] Own the entire Pi/FPAA subsystem, including the computer-side OpenSSH client path, remote file transfer and command execution, Pi setup, SPI/GPIO, AHF loading, and FPAA status verification. Reuse and qualify the existing remote controller and worker, implementing any missing pieces.
+- [ ] Deliver the documented Python interface and a local fake or contract fixture to A. Verify first light with a board-approved existing AHF such as the bundled `pikapy/4osc.ahf`. Record the AHF digest, wiring, raw status, capture reference, and lock release/reconnect.
+- [ ] Lead the AD2 installation, license, and COM probes. Own the vendor-side adapter and CAM/contact/target mapping if access is confirmed. Send A the sample job receipts, toolchain version, and verified mapping.
 
-Estimated 4–5 focused workdays plus live run.
+## Shared work
 
-- [ ] **0.5–1 day · Host and instruments.** Prove WSL Docker isolation, Pi SSH with lock and known AHF, and SDS804X acquisition via LAN. Use USB/IP only if needed. Validate actual CH1, sample count, scaling and re-arm. Share scope settings and physical variability with A.
-- [ ] **1–1.5 days · Check and compiler interface.** Own `embedded_arena/hardware/analog/compiler.py` and `embedded_arena/checks/analog_synthesis.py`. Start against the illustrative interface and test-only fakes. Finish Windows path handling, response matching, timeout/recovery marker, strict candidate validator and unit tests with no physical calls on invalid output.
-- [ ] **1 day · Capture and scoring.** Own the sample-cap change in `embedded_arena/hardware/analog/sds804x.py` and the two-metric scoring and evidence functions in the check. Prove device lifetime, clean release, bench-stable FFT/Vpp, and sensible feedback on invalid acquisition.
-- [ ] **0.5 day · YAML and scripted checks.** Own `configs/benchmarks/analog/pika/oscillator/hil.yaml`, `.env.example`, `tests/test_analog_demo_check.py`, `tests/test_analog_demo_compiler.py`, and the changes to `tests/test_sds804x.py`. Verify the model sees the buggy seed and declared units, receives prior feedback, and cannot select the reference or override operator settings.
-- [ ] **0.5–1 day · Run and evidence.** Run the manual and scripted benchmarks first. Run a real model with three-iteration budget. Verify the baseline digest and source edit, acquisition provenance, both corrected metrics and figure. Preserve all artifacts for review.
+- [ ] Agree on the Pi API, compiler job and output contract, and evidence requirements before component implementation. Review the compiler wrapper, fake backend, and output validation together.
+- [ ] Investigate AD2 installation, licensing, and COM automation together. A leads the independent and reverse-engineered compiler review, B checks target and AHF compatibility, and both review the evidence. Record each lead once with an owner and next check.
+- [ ] Integrate and verify together. B operates the Pi and confirms board state. A operates acquisition and scoring. Both review fixture compatibility, provenance, repeatability, and demo claims.
 
 ## Dependencies and daily milestones
 
-A's COM probe and B's mock integration can start independently after agreeing on the [job contract](analog-demo-interface.md). Pi and scope first light can use a previously approved AHF while AD2 is being tested. A verified compiled two-CAM waveform and repeated measurements block final range, tolerance and prompt selection. An uncertain compiler or board state blocks physical runs until recovered.
+This is the canonical schedule for the December 15, 2026 demonstration. Agree on both interfaces first. After that, known-AHF Pi bring-up, SCPI validation, and mocked Embedded Arena work can proceed in parallel with compiler investigation. Full acceptance requires verified compiler output from each submission and a stable physical capture path. December 12–13 are contingency days.
 
-| Day | Developer A | Developer B | Exit evidence |
+| Day | Developer A | Developer B | Joint exit evidence |
 |---|---|---|---|
-| Tue Dec 8 | Confirm installer/license and COM ProgID/bitness, review installed sample. | Set up WSL/Docker and freeze JSON/receipt contract. | Independent launch and validation probes ready. |
-| Wed Dec 9 | Prove WSL-launched COM, exact CAM/contacts and export. | Verify Pi first light and scope independently using known AHF; begin compiler fake and candidate tests. | Gate: fresh export accepted by loader plus a known physical trace. Start operator fallback if automation is blocked. |
-| Thu Dec 10 | Finish two fixed routes and produce reference/buggy exports. | Implement validated launcher/check and score against fakes; add sample cap. | Mock tests pass and mock receipts are refused by physical path. |
-| Fri Dec 11 | Confirm wiring/clock, measure fixtures repeatedly with B and freeze profile. | Exercise real compile/program/capture, measure repeats and freeze objective and scope settings. | Both physical metrics reproducibly separate buggy and reference. |
-| Sat Dec 12 | Contingency for AD2 registration, export or routing. | Contingency for Pi network, trigger/readout, scaling or USB/IP. | Document outstanding gates and fallback evidence. |
-| Sun Dec 13 | Verify clean-start and timeout recovery. | Run manual and two-iteration scripted benchmark; confirm feedback/artifacts. | Reproducible physical baseline/reference, separate from AI proof. |
-| Mon Dec 14 | Support live bench and record provenance. | Run real model and review both metric errors and source revision. | Candidate acceptance or explicit unmet gate, with evidence. |
-| Tue Dec 15 | Re-run compiler and bench setup from clean state if needed. | Present live demo or recorded evidence; verify tests and archive results. | Report shows exactly which automation and physical acceptance gates passed. |
+| Wed Dec 9 | Agree on contracts, check scope and generator access, and start the alternative compiler review. | Agree on contracts, check Pi setup and SSH identity, and start AD2 install/license/COM probes. | Python and job contracts agreed, approved first-light AHF identified, open compiler questions logged. |
+| Thu Dec 10 | Validate SCPI identity and reference acquisition, then build the fake bench and scoring tests. | Verify host command execution, AHF transfer, SPI/GPIO setup and known-AHF first light. Deliver Python usage and fake/status samples. | A can run locally with mocks. B records AHF digest, status, first-light signal, and session cleanup or the specific bench issue. |
+| Fri Dec 11 | Exercise compiler wrapper/output validation with fake receipts and run two scripted mock iterations. | Record AD2 licensing/COM findings, verify AHF loading and lock/reconnect, and provide any real export evidence. | Select the full, operator-assisted, or known-AHF track based on available evidence. Confirm scope settings and the Pi handoff. |
+| Sat Dec 12 | If needed, address acquisition, scoring, or mock-feedback issues. | If needed, address SSH, SPI/GPIO, status, or vendor export issues. | Record recovered gates and any remaining blocker. |
+| Sun Dec 13 | If needed, rehearse evidence capture and benchmark presentation. | If needed, rehearse a clean known-AHF load and reset/reconnect. | Fallback is ready. Switch tracks only if the required compiler and bench gates pass. |
+| Mon Dec 14 | Run acquisition, scoring, and scripted then AI verification as the selected track permits. | Operate the Pi, verify status and wiring, and support any candidate-specific export. | Joint rehearsal with repeated physical traces and a record of unmet gates. |
+| Tue Dec 15 | Present waveform results, benchmark behavior, and AI evidence. | Repeat the bench setup and present Pi first-light and status evidence. | Demonstrate the selected track and archive the artifacts and open issues. |
 
 ## Live demonstration and evidence
+
+Use these steps for the full automated demo. See the fallback tracks below for other outcomes.
 
 1. Show the released two-CAM topology, verified physical wiring/profile and buggy `circuit.json`. Explain target bands and the two editable settings without revealing reference values.
 2. Start a fresh real-model experiment. The first submitted artifact must match the seeded buggy circuit. Show the newly generated AHF digest, first acquisition ID, visible trace, measured frequency and Vpp, and the feedback delivered to the agent.
@@ -60,8 +59,10 @@ A's COM probe and B's mock integration can start independently after agreeing on
 
 ### Blockers and fallback
 
-| Blocker | Response |
+AD2 licensing remains unresolved, COM automation needs qualification, and no usable independent compiler has been verified. Keep all bench and mock work moving while these gates are open.
+
+| Track | Entry gate and demonstration |
 |---|---|
-| COM only fails when launched from WSL | Run the same trusted compile script manually in the licensed Windows desktop against each private job. Verify source digest and resulting AHF. Label the run operator-assisted compiler. |
-| COM automation fails entirely | Recreate the exact submitted graph and values in AD2 GUI, inspect it, export primary AHF, and stage a receipt tied to the candidate. Use the existing Pi/SCPI tools for actual baseline and revised captures, keeping operator records separate from the physical automated check. The operator translates the candidate without repairing it. |
-| Export incompatible, no stable output, transport unavailable or agent misses target | Show the independently successful stages with explicit outcome labels. If only the known oscillator AHF and mocks work, demonstrate those separately and report the oscillator-amplifier debugging gate unmet. Never substitute mock measurements or a known unrelated AHF for the submitted graph. |
+| Full automated | A verified backend generates a fresh, candidate-matched AHF for the target, and the joint bench run passes. Show the physical baseline and agent-generated correction with both measured bands and a confirmation capture. |
+| Operator-assisted | If licensed AD2 can export the exact submitted graph but automation fails, use candidate-matched exports and record the request, source digest, AHF digest, and operator steps. Report operator-assisted compilation. |
+| Reduced scope | If candidate compilation is unavailable, B loads an approved existing AHF and verifies status while A captures repeated physical waveforms and evaluates measurement stability. A separately demonstrates the scripted benchmark, scoring, and AI feedback with mocks. Archive the known-AHF digest, raw captures, status, and mock logs. Report fresh candidate compilation and autonomous physical correction as unmet. If a bench gate is also open, present only verified stages and identify the failed gate. |
