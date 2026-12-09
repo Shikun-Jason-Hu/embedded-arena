@@ -24,7 +24,7 @@ from .transport import MAX_TRANSFER_BYTES
 
 _LOCK_PATH = Path("/run/lock/analogarena-pika.lock")
 _MAX_FILE_BYTES = MAX_TRANSFER_BYTES * 4  # Two hex digits and CRLF per byte.
-_MAX_MESSAGE_BYTES = 32_768
+_MAX_MESSAGE_BYTES = ((_MAX_FILE_BYTES + 2) // 3) * 4 + 1024
 
 
 class RemotePiKaError(PiKaConnectionError):
@@ -228,14 +228,18 @@ class RemotePiKaController:
         process, self._process = self._process, None
         self._pending.clear()
         if process is not None:
-            process.stdin.close()
-            process.stdout.close()
+            with suppress(OSError):
+                process.stdin.close()
+            with suppress(OSError):
+                process.stdout.close()
             if force:
-                process.kill()
+                with suppress(OSError):
+                    process.kill()
             try:
                 process.wait(timeout=1)
             except subprocess.TimeoutExpired:
-                process.kill()
+                with suppress(OSError):
+                    process.kill()
                 process.wait()
 
     def close(self) -> None:
@@ -243,7 +247,8 @@ class RemotePiKaController:
         with self._lock:
             if self._process is not None:
                 try:
-                    self._exchange({"operation": "close"})
+                    with suppress(RemotePiKaError):
+                        self._exchange({"operation": "close"})
                 finally:
                     self._stop()
 

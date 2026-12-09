@@ -57,7 +57,7 @@ class PiKaDriver:
         """Validate an AHF file, reset the board, send the payload, and read status.
 
         Raise AHFError before hardware access if the file fails validation.
-        Raise PiKaHardwareError if communication fails or ERR_B is sampled low.
+        Raise PiKaHardwareError if communication fails or status pins indicate failure.
         """
         payload = read_ahf(path)
         if len(payload) > MAX_TRANSFER_BYTES:
@@ -67,6 +67,11 @@ class PiKaDriver:
         status = self.get_status()
         if not status.err_b:
             raise PiKaHardwareError("PiKa asserted ERR_B after the configuration transfer")
+        if not status.cfgflg_b or not status.activate:
+            raise PiKaHardwareError(
+                f"PiKa failed to activate configuration "
+                f"(cfgflg_b={status.cfgflg_b}, activate={status.activate}, err_b={status.err_b})"
+            )
         return status
 
     def get_status(self) -> PiKaStatus:
