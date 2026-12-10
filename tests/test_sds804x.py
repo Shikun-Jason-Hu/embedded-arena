@@ -166,6 +166,64 @@ class SDS804XTests(TestCase):
             driver.read_waveform(1)
         self.assertNotIn(":WAV:DATA?", self.commands())
 
+    def test_accepts_capture_at_sample_limit_and_forwards_limit(self):
+        samples = struct.pack("<hhhh", -256, 0, 256, 512)
+        driver = self.make_driver(
+            b"ON\nStop\n" + block(descriptor(1, count=4))
+            + b"1000\n" + block(samples) + b"Stop\n"
+        )
+        with (
+            driver,
+            patch.object(driver, "read_waveforms", wraps=driver.read_waveforms) as read_many,
+            patch.object(driver, "_fetch_waveform", wraps=driver._fetch_waveform) as fetch,
+        ):
+            wave = driver.read_waveform(1, trigger_timeout=2.0, max_samples=4)
+        read_many.assert_called_once_with((1,), trigger_timeout=2.0, max_samples=4)
+        fetch.assert_called_once_with(1, wave.acquisition_id, max_samples=4)
+        self.assertEqual(wave.sample_count, 4)
+        np.testing.assert_allclose(wave.voltage, [-6.25, -1.25, 3.75, 8.75])
+        self.assertEqual(self.commands().count(":WAV:DATA?"), 1)
+
+    def test_rejects_oversize_capture_before_data_request_or_allocation(self):
+        driver = self.make_driver(b"ON\nStop\n" + block(descriptor(1, count=5)))
+        with (
+            driver,
+            patch("embedded_arena.hardware.analog.sds804x.np.empty") as allocate_voltage,
+            patch("embedded_arena.hardware.analog.sds804x.np.arange") as allocate_time,
+            self.assertRaisesRegex(SCPIError, r"5 samples.*limit of 4"),
+        ):
+            driver.read_waveforms([1], max_samples=4)
+        self.assertIn(":WAV:PRE?", self.commands())
+        self.assertNotIn(":WAV:DATA?", self.commands())
+        allocate_voltage.assert_not_called()
+        allocate_time.assert_not_called()
+
+    def test_rejects_invalid_sample_limits_before_communication(self):
+        driver = self.make_driver(b"")
+        with driver:
+            for read, channels in ((driver.read_waveform, 1), (driver.read_waveforms, [1])):
+                for limit in (0, -1, 1.0, 1.5, True, False, "4"):
+                    with self.subTest(method=read.__name__, limit=limit):
+                        with self.assertRaisesRegex(ValueError, "max_samples"):
+                            read(channels, max_samples=limit)
+                        self.socket.sendall.assert_not_called()
+
+    def test_omitted_and_none_sample_limits_preserve_waveform_readout(self):
+        samples = struct.pack("<hhhhh", -256, 0, 256, 512, 768)
+        for method, channels in (("read_waveform", 1), ("read_waveforms", [1])):
+            for options in ({}, {"max_samples": None}):
+                with self.subTest(method=method, options=options):
+                    driver = self.make_driver(
+                        b"ON\nStop\n" + block(descriptor(1, count=5))
+                        + b"1000\n" + block(samples) + b"Stop\n"
+                    )
+                    with driver:
+                        result = getattr(driver, method)(channels, **options)
+                    wave = result if method == "read_waveform" else result[1]
+                    self.assertEqual(wave.sample_count, 5)
+                    np.testing.assert_allclose(wave.voltage, [-6.25, -1.25, 3.75, 8.75, 13.75])
+                    self.assertEqual(self.commands().count(":WAV:DATA?"), 1)
+
     def test_truncated_binary_response_closes_connection(self):
         driver = self.make_driver(
             b"ON\nStop\n" + block(descriptor(1)) + b"1000\n#18\x00\xff"

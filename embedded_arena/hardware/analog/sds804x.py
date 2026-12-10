@@ -196,14 +196,17 @@ class SDS804XDriver:
             raise SCPIError(f"Invalid {item} measurement: {response!r}")
         return value
 
-    def read_waveform(self, channel: int, *, trigger_timeout: float = 10.0) -> Waveform:
+    def read_waveform(self, channel: int, *, trigger_timeout: float = 10.0, max_samples: int | None = None) -> Waveform:
         """Trigger a single acquisition and return one channel's waveform."""
-        return self.read_waveforms((channel,), trigger_timeout=trigger_timeout)[channel]
+        return self.read_waveforms((channel,), trigger_timeout=trigger_timeout,max_samples = max_samples)[channel]
 
     def read_waveforms(
-        self, channels: Iterable[int], *, trigger_timeout: float = 10.0,
+        self, channels: Iterable[int], *, trigger_timeout: float = 10.0,max_samples: int | None = None
     ) -> dict[int, Waveform]:
         """Trigger once and read enabled channels from the same stopped acquisition."""
+        if max_samples is not None:
+            if type(max_samples) is not int or max_samples <= 0:
+                raise ValueError("max_samples must be a positive integer or None")
         requested = tuple(_channel(channel) for channel in channels)
         if not requested or len(set(requested)) != len(requested):
             raise ValueError("Provide at least one channel and no duplicates")
@@ -224,7 +227,7 @@ class SDS804XDriver:
 
             self._scpi.write(":WAV:BYT LSB")
             capture_id = uuid4().hex
-            records = {channel: self._fetch_waveform(channel, capture_id) for channel in requested}
+            records = {channel: self._fetch_waveform(channel, capture_id, max_samples=max_samples ) for channel in requested}
             if self._scpi.query(":TRIG:STAT?").upper() != "STOP":
                 raise SCPIError("Scope resumed acquisition during waveform readout")
             return records
@@ -242,11 +245,16 @@ class SDS804XDriver:
                 raise AcquisitionTimeout("Timed out waiting for single acquisition")
             time.sleep(min(0.05, remaining))
 
-    def _fetch_waveform(self, channel: int, capture_id: str) -> Waveform:
+    def _fetch_waveform(self, channel: int, capture_id: str, max_samples: int | None = None) -> Waveform:
         self._scpi.write(f":WAV:SOUR C{channel}")
         self._scpi.write(":WAV:STAR 0")
         self._scpi.write(":WAV:INT 1")
         preamble = _decode_preamble(self._scpi.query_block(":WAV:PRE?", 4096), channel)
+        if max_samples is not None and preamble.count > max_samples:
+            raise SCPIError(
+                f"Waveform contains {preamble.count} samples, "
+                f"exceeding the limit of {max_samples}"
+            )
         dtype = np.dtype(preamble.dtype)
         self._scpi.write(f":WAV:WIDT {'WORD' if dtype.itemsize == 2 else 'BYTE'}")
         response = self._scpi.query(":WAV:MAXP?")
