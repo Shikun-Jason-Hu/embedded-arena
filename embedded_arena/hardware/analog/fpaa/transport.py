@@ -55,10 +55,7 @@ class _PiKaTransport:
             self._setup(RESET_B, self._gpio.OUT, initial=self._gpio.LOW)
             for pin in _STATUS_PINS:
                 self._setup(pin, self._gpio.IN)
-            if self._disable_spi_cs:
-                # Idle high (deasserted) when manually controlling CE0 via GPIO.
-                self._setup(CE0, self._gpio.OUT, initial=self._gpio.HIGH)
-            for pin in (LOCAL_ACLK_EN, ACLK_SEL0, ACLK_SEL1):
+            for pin in (CE0, LOCAL_ACLK_EN, ACLK_SEL0, ACLK_SEL1):
                 self._setup(pin, self._gpio.OUT, initial=self._gpio.LOW)
             for pin in _RESERVED_INPUTS:
                 self._setup(pin, self._gpio.IN)
@@ -90,8 +87,7 @@ class _PiKaTransport:
             self._gpio.output(LOCAL_ACLK_EN, self._gpio.HIGH)
             self._gpio.output(ACLK_SEL0, self._gpio.LOW)
             self._gpio.output(ACLK_SEL1, self._gpio.LOW)
-            if self._disable_spi_cs:
-                self._gpio.output(CE0, self._gpio.HIGH)
+            self._gpio.output(CE0, self._gpio.LOW)
             self._sleep(0.02)
             self._gpio.output(RESET_B, self._gpio.HIGH)
             self._sleep(0.1)
@@ -101,13 +97,7 @@ class _PiKaTransport:
     def transfer(self, payload: bytes) -> None:
         self._require_connection()
         try:
-            if self._disable_spi_cs:
-                self._gpio.output(CE0, self._gpio.LOW)
-            try:
-                received = self._spi.xfer2(list(payload))
-            finally:
-                if self._disable_spi_cs:
-                    self._gpio.output(CE0, self._gpio.HIGH)
+            received = self._spi.xfer2(list(payload))
             if len(received) != len(payload):
                 raise OSError(f"expected {len(payload)} SPI bytes, received {len(received)}")
         except Exception as exc:
@@ -129,24 +119,17 @@ class _PiKaTransport:
         self.connected = False
         spi, self._spi = self._spi, None
         pins, self._pins = self._pins, []
-        spi_error: Exception | None = None
-        if spi is not None:
-            try:
+        try:
+            if spi is not None:
                 spi.close()
-            except Exception as exc:
-                spi_error = PiKaHardwareError(f"Could not close PiKa SPI: {exc}")
-
-        if pins:
-            try:
-                self._gpio.cleanup(pins)
-            except Exception as exc:
-                if spi_error is not None:
-                    logger.exception("PiKa GPIO cleanup also failed after SPI close error")
-                    raise spi_error
-                raise PiKaHardwareError(f"Could not release PiKa GPIO: {exc}") from exc
-
-        if spi_error is not None:
-            raise spi_error
+        except Exception as exc:
+            raise PiKaHardwareError(f"Could not close PiKa SPI: {exc}") from exc
+        finally:
+            if pins:
+                try:
+                    self._gpio.cleanup(pins)
+                except Exception as exc:
+                    raise PiKaHardwareError(f"Could not release PiKa GPIO: {exc}") from exc
 
     def close_after_failure(self) -> None:
         """Attempt cleanup while preserving the original error."""
