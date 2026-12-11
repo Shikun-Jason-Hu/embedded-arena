@@ -179,6 +179,34 @@ function Release-ComSafely {
     }
 }
 
+function Get-ComItemByName {
+    param(
+        [Parameter(Mandatory = $true)]$Collection,
+        [Parameter(Mandatory = $true)][string]$Name
+    )
+    try {
+        $direct = $Collection.Item($Name)
+        if ($null -ne $direct) { return $direct }
+    } catch {}
+    try {
+        foreach ($item in $Collection) {
+            if ([string]$item.Name -eq $Name) { return $item }
+        }
+    } catch {}
+    $cnt = 0
+    try { $cnt = [int]$Collection.Count } catch {}
+    for ($i = 0; $i -lt $cnt; $i++) {
+        $cand = $null
+        try { $cand = $Collection.Item($i) } catch {
+            try { $cand = $Collection.Item($i + 1) } catch {}
+        }
+        if ($null -ne $cand -and [string]$cand.Name -eq $Name) {
+            return $cand
+        }
+    }
+    throw [System.Collections.Generic.KeyNotFoundException]::new("COM item '$Name' not found.")
+}
+
 # --- Main Execution ---
 
 $exitCode       = 1
@@ -390,8 +418,12 @@ try {
 
     try {
         $ad2App = New-Object -ComObject AnadigmDesigner2.Application
-        $ad2Doc = $ad2App.Document.OpenNew()
-        $workspace = $ad2Doc.Workspace
+        $ad2App.Document.OpenNew() | Out-Null
+        $ad2Doc = $ad2App.Document
+        $workspace = $ad2App.Workspace
+        if ($null -eq $workspace) {
+            throw [System.InvalidOperationException]::new("AnadigmDesigner2.Application.Workspace is null after OpenNew().")
+        }
 
         $chipType = if ($profileObj.PSObject.Properties["chip_type"]) { [int]$profileObj.chip_type } else { $An231e04ChipCode }
         $chip = $workspace.Chips.Add($chipType)
@@ -399,17 +431,32 @@ try {
         # Apply verified fixed options, clock, and IO configuration from profile
         if ($profileObj.PSObject.Properties["fixed_options"] -and $null -ne $profileObj.fixed_options) {
             foreach ($optName in (Get-ObjectPropertyNames -Obj $profileObj.fixed_options)) {
-                $chip.Options.Item($optName).Value = $profileObj.fixed_options.$optName
+                $optVal = $profileObj.fixed_options.$optName
+                if ($chip.PSObject.Properties[$optName]) {
+                    $chip.$optName = $optVal
+                } else {
+                    $propObj = Get-ComItemByName -Collection $chip.CustomProperties -Name $optName
+                    $propObj.Value = $optVal
+                }
             }
         }
         if ($profileObj.PSObject.Properties["clock"] -and $null -ne $profileObj.clock) {
             foreach ($clkName in (Get-ObjectPropertyNames -Obj $profileObj.clock)) {
-                $chip.Clocks.Item($clkName).Value = $profileObj.clock.$clkName
+                $clkSpec = $profileObj.clock.$clkName
+                $clkObj = Get-ComItemByName -Collection $chip.Clocks -Name $clkName
+                if ($clkSpec -is [pscustomobject]) {
+                    foreach ($cProp in (Get-ObjectPropertyNames -Obj $clkSpec)) {
+                        $clkObj.$cProp = $clkSpec.$cProp
+                    }
+                } else {
+                    $clkObj.Frequency = [double]$clkSpec
+                }
             }
         }
         if ($profileObj.PSObject.Properties["io"] -and $null -ne $profileObj.io) {
             foreach ($ioName in (Get-ObjectPropertyNames -Obj $profileObj.io)) {
-                $chip.IO.Item($ioName).Value = $profileObj.io.$ioName
+                $ioObj = Get-ComItemByName -Collection $chip.IOCells -Name $ioName
+                $ioObj.Value = $profileObj.io.$ioName
             }
         }
 
@@ -421,35 +468,33 @@ try {
 
             foreach ($assign in $mod.Assignments) {
                 $currentSource = "COM:$($mod.Id).Parameters($($assign.ComParamName))"
-                $paramObj = $camObj.Parameters($assign.ComParamName)
+                $paramObj = Get-ComItemByName -Collection $camObj.Parameters -Name $assign.ComParamName
                 $paramObj.Value = $assign.Value
 
                 # Read back immediately to detect silent Designer coercion
                 $readBack = [double]$paramObj.Value
                 if ([Math]::Abs($readBack - $assign.Value) -gt $assign.Tolerance) {
-                    Release-ComSafely ([ref]$paramObj)
                     $status = "rejected"
                     $code   = "coerced_value"
                     throw [System.InvalidOperationException]::new(
                         "AnadigmDesigner2 silently adjusted '$($mod.Id).$($assign.Name)' from $($assign.Value) to $readBack."
                     )
                 }
-                Release-ComSafely ([ref]$paramObj)
             }
         }
 
-        # Wire the two contacts using created instances and verified native contact strings
+        # Wire the two contacts using Contact.ConnectWire and verify IsConnected
         foreach ($wire in $validatedWires) {
             $currentSource = "COM:Wire($($wire.from_module).$($wire.from_contact)->$($wire.to_module).$($wire.to_contact))"
             $srcCam = $camInstances[[string]$wire.from_module]
             $dstCam = $camInstances[[string]$wire.to_module]
-            $srcContact = $srcCam.Contacts([string]$wire.from_contact)
-            $dstContact = $dstCam.Contacts([string]$wire.to_contact)
-            try {
-                $workspace.Wires.Add($srcContact, $dstContact) | Out-Null
-            } finally {
-                Release-ComSafely ([ref]$dstContact)
-                Release-ComSafely ([ref]$srcContact)
+            $srcContact = Get-ComItemByName -Collection $srcCam.Contacts -Name ([string]$wire.from_contact)
+            $dstContact = Get-ComItemByName -Collection $dstCam.Contacts -Name ([string]$wire.to_contact)
+            $srcContact.ConnectWire($dstContact) | Out-Null
+            if (-not $srcContact.IsConnected) {
+                throw [System.InvalidOperationException]::new(
+                    "ConnectWire did not connect '$($wire.from_module).$($wire.from_contact)->$($wire.to_module).$($wire.to_contact)'."
+                )
             }
         }
 
@@ -503,25 +548,19 @@ try {
     }
     finally {
         # Deterministic COM teardown without saving unintended changes
-        foreach ($k in @($camInstances.Keys)) {
-            $ref = $camInstances[$k]
-            Release-ComSafely ([ref]$ref)
-        }
         $camInstances.Clear()
+        $chip = $null
 
-        Release-ComSafely ([ref]$chip)
-        Release-ComSafely ([ref]$workspace)
-
-        if ($null -ne $ad2Doc) {
+        if ($null -ne $workspace) {
             try {
-                # Close without saving (SaveChanges = $false)
-                $ad2Doc.Close($false)
+                $workspace.Clear()
             } catch {
                 $cleanupFailed = $true
-                $cleanupErrorMsg = "Document.Close(false) failed: $($_.Exception.Message)"
+                $cleanupErrorMsg = "Workspace.Clear() failed: $($_.Exception.Message)"
             }
-            Release-ComSafely ([ref]$ad2Doc)
+            $workspace = $null
         }
+        $ad2Doc = $null
 
         if ($null -ne $ad2App) {
             try {
