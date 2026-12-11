@@ -64,12 +64,8 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }
             "Set_clock" {
                 $clk = Get-ComItemByName $chip.Clocks ([string]$cmd.clock_name)
-                if ($null -ne $cmd.frequency) {
-                    $clk.Frequency = [double]$cmd.frequency
-                }
-                if ($null -ne $cmd.divider) {
-                    $clk.Divider = [int]$cmd.divider
-                }
+                if ($null -ne $cmd.frequency) { $clk.Frequency = [double]$cmd.frequency }
+                if ($null -ne $cmd.divider) { $clk.Divider = [int]$cmd.divider }
                 if ($null -ne $cmd.value) {
                     if ($cmd.value -is [PSCustomObject]) {
                         foreach ($prop in $cmd.value.PSObject.Properties) {
@@ -79,17 +75,27 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                         $clk.Frequency = [double]$cmd.value
                     }
                 }
-                $resp.result = @{
-                    name      = [string]$clk.Name
-                    frequency = $clk.Frequency
-                    divider   = $clk.Divider
-                }
+                $resp.result = @{ name = [string]$clk.Name; frequency = $clk.Frequency; divider = $clk.Divider }
+            }
+            "Bind_cam_clock" {
+                $c = $cams[[string]$cmd.cam]
+                $camClk = Get-ComItemByName $c.Clocks ([string]$cmd.cam_clock)
+                $chipClk = Get-ComItemByName $chip.Clocks ([string]$cmd.chip_clock)
+                $camClk.ChipClock = $chipClk
+                $resp.result = [string]$camClk.ChipClock.Name
+            }
+            "Configure_io_output" {
+                $io = Get-ComItemByName $chip.IOCells ([string]$cmd.cell)
+                $modeOpt = Get-ComItemByName $io.Options "mode"
+                $modeOpt.SelectedChoice = "Output"
+                $cams[[string]$cmd.cell] = $io
+                $resp.result = [string]$modeOpt.SelectedChoice
             }
             "Connect_wire" {
                 $c1 = Get-ComItemByName ($cams[[string]$cmd.src_cam].Contacts) ([string]$cmd.src_contact)
                 $c2 = Get-ComItemByName ($cams[[string]$cmd.dst_cam].Contacts) ([string]$cmd.dst_contact)
                 $c1.ConnectWire($c2) | Out-Null
-                $resp.result = [bool]$c1.IsConnected
+                $resp.result = [bool]$c1.IsConnected($c2)
             }
             "Export_ahf" {
                 $outPath = [string]$cmd.output_path
@@ -134,11 +140,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             "Get_clocks" {
                 $items = @()
                 foreach ($clk in (Get-ComItems $chip.Clocks)) {
-                    $items += @{
-                        name      = [string]$clk.Name
-                        frequency = $clk.Frequency
-                        divider   = $clk.Divider
-                    }
+                    $items += @{ name = [string]$clk.Name; frequency = $clk.Frequency; divider = $clk.Divider }
                 }
                 $resp.result = $items
             }

@@ -1,193 +1,72 @@
-<#
-.SYNOPSIS
-    Compiles a validated AN231E04 FPAA circuit request into a primary AHF payload via AnadigmDesigner2 COM automation.
-
-.DESCRIPTION
-    Standalone native Windows PowerShell compiler worker invoked by compile_circuit or an operator.
-    Validates the job directory, request.json, and trusted profile before touching COM.
-    Records wrapper PID and start timestamp in process.json, instantiates AnadigmDesigner2.Application,
-    builds the AN231E04 workspace with two CAMs, sets verified parameters/clocks/IO, wires contacts,
-    exports the primary AHF via WriteConfigData(path, 0), ensures strict COM teardown, and writes an
-    atomic receipt.json with byte count and SHA-256.
-#>
-
-[CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true, Position = 0)]
-    [string]$JobDirectory,
-
-    [Parameter(Mandatory = $true, Position = 1)]
-    [string]$ProfilePath
+    [Parameter(Mandatory, Position=0)][string]$JobDirectory,
+    [Parameter(Mandatory, Position=1)][string]$ProfilePath
 )
 
-Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
+Set-StrictMode -Version Latest
 
-# --- Constants & Bounds ---
-$MaxRequestBytes   = 65536
-$MaxProfileBytes   = 131072
-$MaxDiagnosticLen  = 2048
-$ExpectedTarget    = "AN231E04"
-$An231e04ChipCode  = 9
-$ExportModePrimary = 0
-$Utf8NoBom         = New-Object System.Text.UTF8Encoding($false)
+$MaxJsonBytes = 16384
+$MaxAhfBytes  = 16384
+$ExpectedTarget = "AN231E04"
+$ExpectedBackend = "ad2-com"
+$OutputAhfName = "design.ahf"
 
-# --- Helper Functions ---
-
-function Write-Utf8Atomic {
+function Write-Utf8NoBom {
     param(
-        [Parameter(Mandatory = $true)][string]$TargetPath,
-        [Parameter(Mandatory = $true)][string]$Content
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][string]$Content
     )
-    $parentDir = Split-Path -Parent $TargetPath
-    $tmpName   = ".tmp_{0}_{1}.tmp" -f ([System.IO.Path]::GetFileName($TargetPath)), ([System.Guid]::NewGuid().ToString("N"))
-    $tmpPath   = Join-Path $parentDir $tmpName
+    $enc = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $enc)
+}
 
-    [System.IO.File]::WriteAllText($tmpPath, $Content, $Utf8NoBom)
-    if (Test-Path -LiteralPath $TargetPath) {
-        [System.IO.File]::Replace($tmpPath, $TargetPath, $null)
-    } else {
-        [System.IO.File]::Move($tmpPath, $TargetPath)
+function Write-AtomicJson {
+    param(
+        [Parameter(Mandatory)][string]$TargetPath,
+        [Parameter(Mandatory)]$Object
+    )
+    $dir = Split-Path -Parent $TargetPath
+    $tmp = Join-Path $dir (".tmp_" + [System.Guid]::NewGuid().ToString("N") + ".json")
+    $json = $Object | ConvertTo-Json -Depth 10 -Compress:$false
+    Write-Utf8NoBom -Path $tmp -Content $json
+    Move-Item -LiteralPath $tmp -Destination $TargetPath -Force
+}
+
+function Get-Sha256Hex {
+    param([Parameter(Mandatory)][byte[]]$Bytes)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hash = $sha.ComputeHash($Bytes)
+        return ([System.BitConverter]::ToString($hash)).Replace("-", "").ToLowerInvariant()
+    } finally {
+        $sha.Dispose()
     }
 }
 
-function Format-BoundedDiagnostic {
+function Assert-PlainLocalFile {
     param(
-        [string]$Message,
-        [string]$SourcePath = "",
-        [Nullable[int]]$HResult = $null
+        [Parameter(Mandatory)][string]$Path,
+        [Parameter(Mandatory)][int]$MaxBytes,
+        [Parameter(Mandatory)][string]$Label
     )
-    $parts = New-Object System.Collections.Generic.List[string]
-    if (-not [string]::IsNullOrWhiteSpace($SourcePath)) {
-        $parts.Add("source=$SourcePath")
-    }
-    if ($null -ne $HResult) {
-        $parts.Add(("hresult=0x{0:X8}" -f $HResult))
-    }
-    if (-not [string]::IsNullOrWhiteSpace($Message)) {
-        $clean = ($Message -replace "\s+", " ").Trim()
-        $parts.Add($clean)
-    }
-    $joined = $parts -join " | "
-    if ($joined.Length -gt $MaxDiagnosticLen) {
-        return $joined.Substring(0, $MaxDiagnosticLen)
-    }
-    return $joined
-}
-
-function Test-RegularFileBounded {
-    param(
-        [Parameter(Mandatory = $true)][string]$Path,
-        [Parameter(Mandatory = $true)][int]$MaxBytes,
-        [Parameter(Mandatory = $true)][string]$Label
-    )
-    if ([string]::IsNullOrWhiteSpace($Path)) {
-        throw [System.ArgumentException]::new("$Label path is empty.")
-    }
     if (-not (Test-Path -LiteralPath $Path -PathType Leaf)) {
-        throw [System.IO.FileNotFoundException]::new("$Label does not exist or is not a regular file: $Path")
+        throw [System.IO.FileNotFoundException]::new("$Label not found: $Path")
     }
     $item = Get-Item -LiteralPath $Path -Force
-    if ($item.Attributes -band [System.IO.FileAttributes]::Directory) {
-        throw [System.IO.IOException]::new("$Label is a directory, not a regular file: $Path")
-    }
     if ($item.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-        throw [System.IO.IOException]::new("$Label must be a regular file, not a reparse point/symlink: $Path")
+        throw [System.InvalidOperationException]::new("$Label must not be a ReparsePoint/OneDrive path: $Path")
     }
     if ($item.Length -le 0 -or $item.Length -gt $MaxBytes) {
-        throw [System.IO.InvalidDataException]::new("$Label size ($($item.Length) bytes) exceeds allowed bounds (1..$MaxBytes).")
-    }
-    return $item
-}
-
-function Test-IsFiniteNumber {
-    param([object]$Value)
-    if ($null -eq $Value -or $Value -is [bool] -or $Value -is [string]) {
-        return $false
-    }
-    try {
-        $d = [double]$Value
-        return (-not [double]::IsNaN($d)) -and (-not [double]::IsInfinity($d))
-    } catch {
-        return $false
-    }
-}
-
-function Get-ObjectPropertyNames {
-    param([object]$Obj)
-    if ($null -eq $Obj) { return @() }
-    return @($Obj.PSObject.Properties | ForEach-Object { $_.Name })
-}
-
-function Assert-ExactKeys {
-    param(
-        [Parameter(Mandatory = $true)][object]$Obj,
-        [Parameter(Mandatory = $true)][string[]]$AllowedKeys,
-        [Parameter(Mandatory = $true)][string[]]$RequiredKeys,
-        [Parameter(Mandatory = $true)][string]$Context
-    )
-    if ($null -eq $Obj -or $Obj -is [System.Collections.IEnumerable] -and -not ($Obj -is [pscustomobject])) {
-        throw [System.IO.InvalidDataException]::new("$Context must be a JSON object.")
-    }
-    $actual = Get-ObjectPropertyNames -Obj $Obj
-    foreach ($req in $RequiredKeys) {
-        if ($actual -notcontains $req) {
-            throw [System.IO.InvalidDataException]::new("$Context missing required key '$req'.")
-        }
-    }
-    foreach ($act in $actual) {
-        if ($AllowedKeys -notcontains $act) {
-            throw [System.IO.InvalidDataException]::new("$Context contains unexpected key '$act'.")
-        }
-    }
-}
-
-function Classify-ComFailure {
-    param([System.Exception]$Exception)
-    $msg = $Exception.Message
-    $hr  = $Exception.HResult
-    # Known candidate-dependent AnadigmDesigner2 COM errors (e.g. out-of-range, unachievable capacitor/clock synthesis, invalid topology)
-    $candidatePatterns = @(
-        "out of range",
-        "cannot be realized",
-        "parameter value",
-        "invalid parameter",
-        "clock frequency",
-        "capacitor ratio",
-        "connection failed",
-        "cannot connect"
-    )
-    foreach ($pat in $candidatePatterns) {
-        if ($msg -match [regex]::Escape($pat)) {
-            return "rejected"
-        }
-    }
-    # License, COM activation, ProgID/CLSID, RPC, or unknown system failures
-    return "error"
-}
-
-function Release-ComSafely {
-    param([ref]$ComRef)
-    if ($null -ne $ComRef.Value) {
-        try {
-            [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ComRef.Value)
-        } catch {
-            # Ignore individual RCW release errors; outer Quit/process verification handles hard failure
-        } finally {
-            $ComRef.Value = $null
-        }
+        throw [System.InvalidOperationException]::new("$Label size ($($item.Length)) out of bounds (1..$MaxBytes)")
     }
 }
 
 function Get-ComItemByName {
     param(
-        [Parameter(Mandatory = $true)]$Collection,
-        [Parameter(Mandatory = $true)][string]$Name
+        [Parameter(Mandatory)]$Collection,
+        [Parameter(Mandatory)][string]$Name
     )
-    try {
-        $direct = $Collection.Item($Name)
-        if ($null -ne $direct) { return $direct }
-    } catch {}
     try {
         foreach ($item in $Collection) {
             if ([string]$item.Name -eq $Name) { return $item }
@@ -207,447 +86,284 @@ function Get-ComItemByName {
     throw [System.Collections.Generic.KeyNotFoundException]::new("COM item '$Name' not found.")
 }
 
-# --- Main Execution ---
+function New-Diagnostic {
+    param(
+        [string]$Code,
+        [string]$Message,
+        [string]$Path = $null
+    )
+    $boundedMsg = if ($Message.Length -gt 512) { $Message.Substring(0, 512) } else { $Message }
+    return [ordered]@{
+        code    = $Code
+        message = $boundedMsg
+        path    = $Path
+    }
+}
 
-$exitCode       = 1
-$status         = "error"
-$code           = "validation_error"
-$diagnostic     = ""
-$currentSource  = ""
-$currentHResult = $null
-$ahfOutPath     = ""
-$receiptPath    = ""
-$processPath    = ""
-$bytesWritten   = 0
-$sha256Hex      = ""
-$savedAd2Path   = $null
-$startTimeUtc   = [DateTime]::UtcNow.ToString("o")
+$status = "error"
+$buildString = "unknown"
+$requestId = ""
+$circuitSha = ""
+$profileId = ""
+$diagnostics = @()
+$artifact = $null
+$cleanupFailed = $false
+$cleanupDiagnostic = ""
+$currentStage = "init"
+
+$ad2App = $null
+$workspace = $null
+$chip = $null
+$camInstances = @{}
 
 try {
-    # 1. Validate JobDirectory & Input Files Before Touching COM
-    if ([string]::IsNullOrWhiteSpace($JobDirectory) -or -not (Test-Path -LiteralPath $JobDirectory -PathType Container)) {
-        throw [System.IO.DirectoryNotFoundException]::new("JobDirectory does not exist: $JobDirectory")
+    if (-not (Test-Path -LiteralPath $JobDirectory -PathType Container)) {
+        throw [System.IO.DirectoryNotFoundException]::new("JobDirectory missing: $JobDirectory")
     }
     $jobDirItem = Get-Item -LiteralPath $JobDirectory -Force
     if ($jobDirItem.Attributes -band [System.IO.FileAttributes]::ReparsePoint) {
-        throw [System.IO.IOException]::new("JobDirectory must not be a reparse point/symlink: $JobDirectory")
-    }
-    $resolvedJobDir = $jobDirItem.FullName
-    $requestPath    = Join-Path $resolvedJobDir "request.json"
-    $receiptPath    = Join-Path $resolvedJobDir "receipt.json"
-    $processPath    = Join-Path $resolvedJobDir "process.json"
-    $ahfOutPath     = Join-Path $resolvedJobDir "circuit.ahf"
-
-    $currentSource = $ProfilePath
-    $profileFile   = Test-RegularFileBounded -Path $ProfilePath -MaxBytes $MaxProfileBytes -Label "Profile"
-    $resolvedProfilePath = $profileFile.FullName
-
-    $currentSource = $requestPath
-    $null = Test-RegularFileBounded -Path $requestPath -MaxBytes $MaxRequestBytes -Label "request.json"
-
-    # Parse JSON strictly
-    $currentSource = $resolvedProfilePath
-    $profileRaw = [System.IO.File]::ReadAllText($resolvedProfilePath, $Utf8NoBom)
-    $profileObj = $profileRaw | ConvertFrom-Json
-
-    $currentSource = $requestPath
-    $requestRaw = [System.IO.File]::ReadAllText($requestPath, $Utf8NoBom)
-    $requestObj = $requestRaw | ConvertFrom-Json
-
-    # Validate Profile Shape
-    $currentSource = $resolvedProfilePath
-    Assert-ExactKeys -Obj $profileObj `
-        -AllowedKeys @("profile_id", "target", "chip_type", "clock", "io", "modules", "wires", "fixed_options", "save_ad2_private_root") `
-        -RequiredKeys @("profile_id", "target", "modules", "wires") `
-        -Context "profile"
-
-    if ($profileObj.target -ne $ExpectedTarget) {
-        throw [System.IO.InvalidDataException]::new("Profile target '$($profileObj.target)' does not match '$ExpectedTarget'.")
-    }
-    if ([string]::IsNullOrWhiteSpace([string]$profileObj.profile_id)) {
-        throw [System.IO.InvalidDataException]::new("Profile profile_id must be non-empty.")
+        throw [System.InvalidOperationException]::new("JobDirectory must not be a ReparsePoint: $JobDirectory")
     }
 
-    # Validate Request Shape
-    $currentSource = $requestPath
-    Assert-ExactKeys -Obj $requestObj `
-        -AllowedKeys @("target", "profile_id", "modules", "wires", "save_ad2") `
-        -RequiredKeys @("target", "profile_id", "modules", "wires") `
-        -Context "request.json"
+    $requestPath = Join-Path $JobDirectory "request.json"
+    $processPath = Join-Path $JobDirectory "process.json"
+    $ahfOutPath  = Join-Path $JobDirectory $OutputAhfName
 
-    if ($requestObj.target -ne $ExpectedTarget) {
-        $code = "rejected"
-        throw [System.IO.InvalidDataException]::new("Request target '$($requestObj.target)' does not match '$ExpectedTarget'.")
-    }
-    if ($requestObj.profile_id -ne $profileObj.profile_id) {
-        $code = "rejected"
-        throw [System.IO.InvalidDataException]::new("Request profile_id '$($requestObj.profile_id)' does not match profile '$($profileObj.profile_id)'.")
-    }
+    Assert-PlainLocalFile -Path $requestPath -MaxBytes $MaxJsonBytes -Label "request.json"
+    Assert-PlainLocalFile -Path $ProfilePath -MaxBytes $MaxJsonBytes -Label "profile.json"
 
-    # Validate Modules (expecting exact two CAMs matching profile IDs, types, and finite bounds)
-    $profModules = @($profileObj.modules)
-    $reqModules  = @($requestObj.modules)
-    if ($profModules.Count -ne 2 -or $reqModules.Count -ne 2) {
-        $code = "rejected"
-        throw [System.IO.InvalidDataException]::new("Exactly 2 CAM modules are required (profile=$($profModules.Count), request=$($reqModules.Count)).")
-    }
+    $req = (Get-Content -LiteralPath $requestPath -Raw -Encoding UTF8) | ConvertFrom-Json
+    $prof = (Get-Content -LiteralPath $ProfilePath -Raw -Encoding UTF8) | ConvertFrom-Json
 
-    $profModMap = @{}
-    foreach ($pm in $profModules) {
-        Assert-ExactKeys -Obj $pm -AllowedKeys @("id", "type", "cam_name", "parameters") -RequiredKeys @("id", "type", "parameters") -Context "profile.modules[]"
-        $profModMap[[string]$pm.id] = $pm
-    }
+    if ($req.schema_version -ne 1) { throw "Invalid request schema_version" }
+    $requestId  = [string]$req.request_id
+    $circuitSha = [string]$req.circuit_sha256
+    $profileId  = [string]$req.profile_id
 
-    $validatedModules = New-Object System.Collections.Generic.List[object]
-    $seenModIds = New-Object System.Collections.Generic.HashSet[string]
+    if ($prof.schema_version -ne 1) { throw "Invalid profile schema_version" }
+    if (-not $prof.verified) { throw "Profile is not verified (verified=true required)" }
+    if ([string]$prof.profile_id -ne $profileId) { throw "Profile ID mismatch between request and profile" }
+    if ([string]$req.target -ne $ExpectedTarget) { throw "Unsupported target: $($req.target)" }
 
-    foreach ($rm in $reqModules) {
-        Assert-ExactKeys -Obj $rm -AllowedKeys @("id", "type", "parameters") -RequiredKeys @("id", "type", "parameters") -Context "request.modules[]"
-        $modId = [string]$rm.id
-        if (-not $seenModIds.Add($modId)) {
-            $code = "rejected"
-            throw [System.IO.InvalidDataException]::new("Duplicate module id '$modId' in request.")
-        }
-        if (-not $profModMap.ContainsKey($modId)) {
-            $code = "rejected"
-            throw [System.IO.InvalidDataException]::new("Unknown module id '$modId' for profile '$($profileObj.profile_id)'.")
-        }
-        $pm = $profModMap[$modId]
-        if ([string]$rm.type -ne [string]$pm.type) {
-            $code = "rejected"
-            throw [System.IO.InvalidDataException]::new("Module '$modId' type '$($rm.type)' does not match profile type '$($pm.type)'.")
-        }
+    $ad2Cfg = $prof.ad2
+    $buildString = [string]$ad2Cfg.build
+    if ([string]$ad2Cfg.chip_name -ne $ExpectedTarget) { throw "Profile chip_name must be $ExpectedTarget" }
 
-        $allowedParamNames = Get-ObjectPropertyNames -Obj $pm.parameters
-        $reqParamNames     = Get-ObjectPropertyNames -Obj $rm.parameters
-        Assert-ExactKeys -Obj $rm.parameters -AllowedKeys $allowedParamNames -RequiredKeys $allowedParamNames -Context "request.modules[$modId].parameters"
-
-        $paramAssignments = New-Object System.Collections.Generic.List[object]
-        foreach ($pName in $allowedParamNames) {
-            $pSpec = $pm.parameters.$pName
-            $pVal  = $rm.parameters.$pName
-
-            if (-not (Test-IsFiniteNumber -Value $pVal)) {
-                $code = "rejected"
-                throw [System.IO.InvalidDataException]::new("Module '$modId' parameter '$pName' must be a finite number.")
-            }
-            $numVal = [double]$pVal
-            $minVal = [double]$pSpec.min
-            $maxVal = [double]$pSpec.max
-            if (-not (Test-IsFiniteNumber -Value $minVal) -or -not (Test-IsFiniteNumber -Value $maxVal)) {
-                throw [System.IO.InvalidDataException]::new("Profile bounds for '$modId.$pName' are non-finite.")
-            }
-            if ($numVal -lt $minVal -or $numVal -gt $maxVal) {
-                $code = "rejected"
-                throw [System.ArgumentOutOfRangeException]::new($pName, "Module '$modId' parameter '$pName' ($numVal) is outside [$minVal, $maxVal].")
-            }
-
-            $comParamName = if ($pSpec.PSObject.Properties["com_name"]) { [string]$pSpec.com_name } else { $pName }
-            $tolerance    = if ($pSpec.PSObject.Properties["tolerance"]) { [double]$pSpec.tolerance } else { 1e-6 }
-
-            $paramAssignments.Add([PSCustomObject]@{
-                Name         = $pName
-                ComParamName = $comParamName
-                Value        = $numVal
-                Tolerance    = $tolerance
-            })
-        }
-
-        $camLibraryName = if ($pm.PSObject.Properties["cam_name"]) { [string]$pm.cam_name } else { [string]$pm.type }
-        $validatedModules.Add([PSCustomObject]@{
-            Id          = $modId
-            Type        = [string]$pm.type
-            CamName     = $camLibraryName
-            Assignments = $paramAssignments
-        })
-    }
-
-    # Validate Exact Wires against Profile Topology
-    $profWires = @($profileObj.wires)
-    $reqWires  = @($requestObj.wires)
-    if ($reqWires.Count -ne $profWires.Count) {
-        $code = "rejected"
-        throw [System.IO.InvalidDataException]::new("Wire count ($($reqWires.Count)) does not match profile ($($profWires.Count)).")
-    }
-
-    $normalizedProfWires = New-Object System.Collections.Generic.HashSet[string]
-    foreach ($pw in $profWires) {
-        Assert-ExactKeys -Obj $pw -AllowedKeys @("from_module", "from_contact", "to_module", "to_contact") -RequiredKeys @("from_module", "from_contact", "to_module", "to_contact") -Context "profile.wires[]"
-        $sig = "{0}:{1}->{2}:{3}" -f $pw.from_module, $pw.from_contact, $pw.to_module, $pw.to_contact
-        [void]$normalizedProfWires.Add($sig)
-    }
-
-    $validatedWires = New-Object System.Collections.Generic.List[object]
-    $seenReqWires   = New-Object System.Collections.Generic.HashSet[string]
-    foreach ($rw in $reqWires) {
-        Assert-ExactKeys -Obj $rw -AllowedKeys @("from_module", "from_contact", "to_module", "to_contact") -RequiredKeys @("from_module", "from_contact", "to_module", "to_contact") -Context "request.wires[]"
-        $sig = "{0}:{1}->{2}:{3}" -f $rw.from_module, $rw.from_contact, $rw.to_module, $rw.to_contact
-        if (-not $seenReqWires.Add($sig)) {
-            $code = "rejected"
-            throw [System.IO.InvalidDataException]::new("Duplicate wire '$sig' in request.")
-        }
-        if (-not $normalizedProfWires.Contains($sig)) {
-            $code = "rejected"
-            throw [System.IO.InvalidDataException]::new("Route '$sig' is not permitted by profile '$($profileObj.profile_id)'.")
-        }
-        $validatedWires.Add($rw)
-    }
-
-    # 2. Record Wrapper PID and Start Time in process.json BEFORE Calling COM
-    $currentSource = $processPath
-    $procRecord = [ordered]@{
-        pid            = $PID
-        start_time_utc = $startTimeUtc
-        job_directory  = $resolvedJobDir
-        profile_id     = [string]$profileObj.profile_id
-    }
-    Write-Utf8Atomic -TargetPath $processPath -Content ($procRecord | ConvertTo-Json -Depth 4)
-
-    # 3. COM Automation Execution with Strict Cleanup
-    $currentSource = "COM:AnadigmDesigner2.Application"
-    $ad2App     = $null
-    $ad2Doc     = $null
-    $workspace  = $null
-    $chip       = $null
-    $camInstances = @{}
-    $cleanupFailed = $false
-    $cleanupErrorMsg = ""
-
-    # Snapshot pre-existing AnadigmDesigner2 processes so we can verify owned instance exit
-    $preExistingAd2Pids = @(Get-Process -Name "AnadigmDesigner2*" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
-
-    try {
-        $ad2App = New-Object -ComObject AnadigmDesigner2.Application
-        $ad2App.Document.OpenNew() | Out-Null
-        $ad2Doc = $ad2App.Document
-        $workspace = $ad2App.Workspace
-        if ($null -eq $workspace) {
-            throw [System.InvalidOperationException]::new("AnadigmDesigner2.Application.Workspace is null after OpenNew().")
-        }
-
-        $chipType = if ($profileObj.PSObject.Properties["chip_type"]) { [int]$profileObj.chip_type } else { $An231e04ChipCode }
-        $chip = $workspace.Chips.Add($chipType)
-
-        # Apply verified fixed options, clock, and IO configuration from profile
-        if ($profileObj.PSObject.Properties["fixed_options"] -and $null -ne $profileObj.fixed_options) {
-            foreach ($optName in (Get-ObjectPropertyNames -Obj $profileObj.fixed_options)) {
-                $optVal = $profileObj.fixed_options.$optName
-                if ($chip.PSObject.Properties[$optName]) {
-                    $chip.$optName = $optVal
-                } else {
-                    $propObj = Get-ComItemByName -Collection $chip.CustomProperties -Name $optName
-                    $propObj.Value = $optVal
-                }
-            }
-        }
-        if ($profileObj.PSObject.Properties["clock"] -and $null -ne $profileObj.clock) {
-            foreach ($clkName in (Get-ObjectPropertyNames -Obj $profileObj.clock)) {
-                $clkSpec = $profileObj.clock.$clkName
-                $clkObj = Get-ComItemByName -Collection $chip.Clocks -Name $clkName
-                if ($clkSpec -is [pscustomobject]) {
-                    foreach ($cProp in (Get-ObjectPropertyNames -Obj $clkSpec)) {
-                        $clkObj.$cProp = $clkSpec.$cProp
-                    }
-                } else {
-                    $clkObj.Frequency = [double]$clkSpec
-                }
-            }
-        }
-        if ($profileObj.PSObject.Properties["io"] -and $null -ne $profileObj.io) {
-            foreach ($ioName in (Get-ObjectPropertyNames -Obj $profileObj.io)) {
-                $ioObj = Get-ComItemByName -Collection $chip.IOCells -Name $ioName
-                $ioObj.Value = $profileObj.io.$ioName
-            }
-        }
-
-        # Add the two CAMs and assign parameters with read-back coercion detection
-        foreach ($mod in $validatedModules) {
-            $currentSource = "COM:Cams.Add($($mod.CamName))"
-            $camObj = $chip.Cams.Add($mod.CamName)
-            $camInstances[$mod.Id] = $camObj
-
-            foreach ($assign in $mod.Assignments) {
-                $currentSource = "COM:$($mod.Id).Parameters($($assign.ComParamName))"
-                $paramObj = Get-ComItemByName -Collection $camObj.Parameters -Name $assign.ComParamName
-                $paramObj.Value = $assign.Value
-
-                # Read back immediately to detect silent Designer coercion
-                $readBack = [double]$paramObj.Value
-                if ([Math]::Abs($readBack - $assign.Value) -gt $assign.Tolerance) {
-                    $status = "rejected"
-                    $code   = "coerced_value"
-                    throw [System.InvalidOperationException]::new(
-                        "AnadigmDesigner2 silently adjusted '$($mod.Id).$($assign.Name)' from $($assign.Value) to $readBack."
-                    )
-                }
-            }
-        }
-
-        # Wire the two contacts using Contact.ConnectWire and verify IsConnected
-        foreach ($wire in $validatedWires) {
-            $currentSource = "COM:Wire($($wire.from_module).$($wire.from_contact)->$($wire.to_module).$($wire.to_contact))"
-            $srcCam = $camInstances[[string]$wire.from_module]
-            $dstCam = $camInstances[[string]$wire.to_module]
-            $srcContact = Get-ComItemByName -Collection $srcCam.Contacts -Name ([string]$wire.from_contact)
-            $dstContact = Get-ComItemByName -Collection $dstCam.Contacts -Name ([string]$wire.to_contact)
-            $srcContact.ConnectWire($dstContact) | Out-Null
-            if (-not $srcContact.IsConnected) {
-                throw [System.InvalidOperationException]::new(
-                    "ConnectWire did not connect '$($wire.from_module).$($wire.from_contact)->$($wire.to_module).$($wire.to_contact)'."
-                )
-            }
-        }
-
-        # Optional per-job AD2 document saved ONLY under the trusted profile's private root
-        $wantSaveAd2 = $false
-        if ($requestObj.PSObject.Properties["save_ad2"] -and ($requestObj.save_ad2 -eq $true)) {
-            $wantSaveAd2 = $true
-        }
-        if ($wantSaveAd2) {
-            if (-not $profileObj.PSObject.Properties["save_ad2_private_root"] -or [string]::IsNullOrWhiteSpace([string]$profileObj.save_ad2_private_root)) {
-                throw [System.InvalidOperationException]::new("save_ad2 requested, but profile does not define save_ad2_private_root.")
-            }
-            $privateRoot = [string]$profileObj.save_ad2_private_root
-            if (-not (Test-Path -LiteralPath $privateRoot -PathType Container)) {
-                throw [System.IO.DirectoryNotFoundException]::new("Configured save_ad2_private_root does not exist: $privateRoot")
-            }
-            $jobLeaf = Split-Path -Leaf $resolvedJobDir
-            $savedAd2Path = Join-Path (Get-Item -LiteralPath $privateRoot).FullName ("{0}.ad2" -f $jobLeaf)
-            $currentSource = $savedAd2Path
-            $ad2Doc.SaveAs($savedAd2Path)
-        }
-
-        # Export selected chip only via WriteConfigData(path, 0)
-        $currentSource = $ahfOutPath
-        if (Test-Path -LiteralPath $ahfOutPath) {
-            Remove-Item -LiteralPath $ahfOutPath -Force
-        }
-        $chip.WriteConfigData($ahfOutPath, $ExportModePrimary)
-
-        if (-not (Test-Path -LiteralPath $ahfOutPath -PathType Leaf)) {
-            throw [System.IO.FileNotFoundException]::new("WriteConfigData completed without producing AHF output: $ahfOutPath")
-        }
-
-        $ahfBytes = [System.IO.File]::ReadAllBytes($ahfOutPath)
-        if ($ahfBytes.Length -eq 0) {
-            throw [System.IO.InvalidDataException]::new("Exported AHF file is empty (0 bytes): $ahfOutPath")
-        }
-
-        $sha256 = [System.Security.Cryptography.SHA256]::Create()
-        try {
-            $hashBytes = $sha256.ComputeHash($ahfBytes)
-            $sha256Hex = ([System.BitConverter]::ToString($hashBytes) -replace "-", "").ToLowerInvariant()
-        } finally {
-            $sha256.Dispose()
-        }
-
-        $bytesWritten = $ahfBytes.Length
-        $status       = "ok"
-        $code         = "compiled"
-        $exitCode     = 0
-    }
-    finally {
-        # Deterministic COM teardown without saving unintended changes
-        $camInstances.Clear()
-        $chip = $null
-
-        if ($null -ne $workspace) {
-            try {
-                $workspace.Clear()
-            } catch {
-                $cleanupFailed = $true
-                $cleanupErrorMsg = "Workspace.Clear() failed: $($_.Exception.Message)"
-            }
-            $workspace = $null
-        }
-        $ad2Doc = $null
-
-        if ($null -ne $ad2App) {
-            try {
-                $ad2App.Quit()
-            } catch {
-                $cleanupFailed = $true
-                $cleanupErrorMsg = ($cleanupErrorMsg + " App.Quit() failed: $($_.Exception.Message)").Trim()
-            }
-            Release-ComSafely ([ref]$ad2App)
-        }
-
-        [System.GC]::Collect()
-        [System.GC]::WaitForPendingFinalizers()
-
-        # Verify no newly spawned AnadigmDesigner2.exe process survived cleanup
-        Start-Sleep -Milliseconds 150
-        $surviving = @(
-            Get-Process -Name "AnadigmDesigner2*" -ErrorAction SilentlyContinue |
-            Where-Object { $preExistingAd2Pids -notcontains $_.Id }
-        )
-        if ($surviving.Count -gt 0) {
-            $cleanupFailed = $true
-            $pidsStr = ($surviving | ForEach-Object { $_.Id }) -join ","
-            $cleanupErrorMsg = ($cleanupErrorMsg + " Owned AnadigmDesigner2 process survived Quit (PID=$pidsStr).").Trim()
-        }
-
-        if ($cleanupFailed) {
-            # Preserve original diagnostic if the primary operation already failed
-            if ($status -eq "ok") {
-                $status     = "error"
-                $code       = "cleanup_failed"
-                $diagnostic = Format-BoundedDiagnostic -Message $cleanupErrorMsg -SourcePath "COM:Cleanup"
-            } elseif (-not [string]::IsNullOrWhiteSpace($cleanupErrorMsg)) {
-                $combined   = "$diagnostic | cleanup_warning=$cleanupErrorMsg"
-                $diagnostic = Format-BoundedDiagnostic -Message $combined
-            }
-            $exitCode = 1
-        }
-    }
-}
-catch [System.Runtime.InteropServices.COMException] {
-    $exitCode       = 1
-    $currentHResult = $_.Exception.HResult
-    if ($status -ne "rejected") {
-        $status = Classify-ComFailure -Exception $_.Exception
-        $code   = if ($status -eq "rejected") { "vendor_rejected" } else { "com_error" }
-    }
-    $diagnostic = Format-BoundedDiagnostic -Message $_.Exception.Message -SourcePath $currentSource -HResult $currentHResult
-}
-catch {
-    $exitCode       = 1
-    $currentHResult = $_.Exception.HResult
-    if ($code -eq "rejected" -or $status -eq "rejected") {
+    # Validate candidate circuit structure and bounds before opening COM
+    $circuit = $req.circuit
+    if ($null -eq $circuit -or $circuit.schema_version -ne 1) {
         $status = "rejected"
-        if ($code -eq "rejected") { $code = "validation_rejected" }
-    } else {
-        $status = "error"
-        if ($code -eq "validation_error") { $code = "runtime_error" }
+        $diagnostics += (New-Diagnostic -Code "invalid_schema" -Message "Invalid circuit schema_version" -Path "/schema_version")
+        throw "Candidate rejected"
     }
-    $diagnostic = Format-BoundedDiagnostic -Message $_.Exception.Message -SourcePath $currentSource -HResult $currentHResult
-}
 
-# 4. Write Receipt Atomically After Normal Cleanup
-try {
-    if (-not [string]::IsNullOrWhiteSpace($receiptPath) -and (Test-Path -LiteralPath (Split-Path -Parent $receiptPath) -PathType Container)) {
-        $receipt = [ordered]@{
-            status          = $status
-            code            = $code
-            target          = $ExpectedTarget
-            profile_id      = if ($null -ne $profileObj -and $profileObj.PSObject.Properties["profile_id"]) { [string]$profileObj.profile_id } else { $null }
-            finished_at_utc = [DateTime]::UtcNow.ToString("o")
+    $mods = @($circuit.modules)
+    if ($mods.Count -ne 2 -or $mods[0].id -ne "osc" -or $mods[0].type -ne "DEMO_OSCILLATOR" -or
+        $mods[1].id -ne "amp" -or $mods[1].type -ne "DEMO_AMPLIFIER") {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "invalid_modules" -Message "Expected fixed modules [osc, amp]" -Path "/modules")
+        throw "Candidate rejected"
+    }
+
+    $conns = @($circuit.connections)
+    if ($conns.Count -ne 2 -or
+        $conns[0].from -ne "osc.out" -or $conns[0].to -ne "amp.in" -or
+        $conns[1].from -ne "amp.out" -or $conns[1].to -ne "output.in") {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "invalid_connections" -Message "Fixed routing altered" -Path "/connections")
+        throw "Candidate rejected"
+    }
+
+    $freqVal = $mods[0].params.frequency_setting
+    $gainVal = $mods[1].params.gain_setting
+    if ($freqVal -is [bool] -or -not ($freqVal -is [ValueType])) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "invalid_type" -Message "frequency_setting must be numeric" -Path "/modules/0/params/frequency_setting")
+        throw "Candidate rejected"
+    }
+    if ($gainVal -is [bool] -or -not ($gainVal -is [ValueType])) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "invalid_type" -Message "gain_setting must be numeric" -Path "/modules/1/params/gain_setting")
+        throw "Candidate rejected"
+    }
+
+    $freqNum = [double]$freqVal
+    $gainNum = [double]$gainVal
+    if ([double]::IsNaN($freqNum) -or [double]::IsInfinity($freqNum) -or
+        $freqNum -lt [double]$ad2Cfg.osc.min -or $freqNum -gt [double]$ad2Cfg.osc.max) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "out_of_bounds" -Message "frequency_setting $freqNum outside [$($ad2Cfg.osc.min), $($ad2Cfg.osc.max)]" -Path "/modules/0/params/frequency_setting")
+        throw "Candidate rejected"
+    }
+    if ([double]::IsNaN($gainNum) -or [double]::IsInfinity($gainNum) -or
+        $gainNum -lt [double]$ad2Cfg.amp.min -or $gainNum -gt [double]$ad2Cfg.amp.max) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "out_of_bounds" -Message "gain_setting $gainNum outside [$($ad2Cfg.amp.min), $($ad2Cfg.amp.max)]" -Path "/modules/1/params/gain_setting")
+        throw "Candidate rejected"
+    }
+
+    # Record wrapper process identity before activating COM
+    $procRecord = [ordered]@{
+        wrapper_pid    = $PID
+        started_at_utc = [DateTime]::UtcNow.ToString("o")
+        request_id     = $requestId
+    }
+    Write-AtomicJson -TargetPath $processPath -Object $procRecord
+
+    # Activate AnadigmDesigner2 COM
+    $currentStage = "COM:Application"
+    $ad2App = New-Object -ComObject AnadigmDesigner2.Application
+    $ad2App.Document.OpenNew() | Out-Null
+    $workspace = $ad2App.Workspace
+    if ($null -eq $workspace) {
+        throw "AnadigmDesigner2.Application.Workspace is null after OpenNew()"
+    }
+
+    $currentStage = "COM:Chips.Add"
+    $chip = $workspace.Chips.Add([int]$ad2Cfg.chip_type)
+
+    # Instantiate osc and amp CAMs and apply scalar parameters with coercion check
+    $currentStage = "COM:Add_osc"
+    $oscCam = $chip.Cams.Add([string]$ad2Cfg.osc.library_key)
+    $camInstances["osc"] = $oscCam
+    $oscParam = Get-ComItemByName -Collection $oscCam.Parameters -Name ([string]$ad2Cfg.osc.parameter)
+    $oscParam.Value = $freqNum
+    $oscReadback = [double]$oscParam.Value
+    $oscTol = if ($ad2Cfg.osc.PSObject.Properties["tolerance"]) { [double]$ad2Cfg.osc.tolerance } else { 1e-4 }
+    if ([Math]::Abs($oscReadback - $freqNum) -gt $oscTol) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "coerced_value" -Message "AD2 coerced frequency_setting from $freqNum to $oscReadback" -Path "/modules/0/params/frequency_setting")
+        throw "Candidate rejected"
+    }
+
+    $currentStage = "COM:Add_amp"
+    $ampCam = $chip.Cams.Add([string]$ad2Cfg.amp.library_key)
+    $camInstances["amp"] = $ampCam
+    $ampParam = Get-ComItemByName -Collection $ampCam.Parameters -Name ([string]$ad2Cfg.amp.parameter)
+    $ampParam.Value = $gainNum
+    $ampReadback = [double]$ampParam.Value
+    $ampTol = if ($ad2Cfg.amp.PSObject.Properties["tolerance"]) { [double]$ad2Cfg.amp.tolerance } else { 1e-4 }
+    if ([Math]::Abs($ampReadback - $gainNum) -gt $ampTol) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "coerced_value" -Message "AD2 coerced gain_setting from $gainNum to $ampReadback" -Path "/modules/1/params/gain_setting")
+        throw "Candidate rejected"
+    }
+
+    # Bind CAM clocks to chip clocks per profile.ad2.clock_bindings
+    $currentStage = "COM:ClockBindings"
+    foreach ($binding in @($ad2Cfg.clock_bindings)) {
+        $targetCam = $camInstances[[string]$binding.cam_id]
+        $camClk    = Get-ComItemByName -Collection $targetCam.Clocks -Name ([string]$binding.cam_clock)
+        $chipClk   = Get-ComItemByName -Collection $chip.Clocks -Name ([string]$binding.chip_clock)
+        if ($binding.PSObject.Properties["frequency_hz"] -and $null -ne $binding.frequency_hz) {
+            $chipClk.Frequency = [double]$binding.frequency_hz
         }
-        if ($status -eq "ok") {
-            $receipt["ahf_file"]   = [System.IO.Path]::GetFileName($ahfOutPath)
-            $receipt["byte_count"] = $bytesWritten
-            $receipt["sha256"]     = $sha256Hex
-            if ($null -ne $savedAd2Path) {
-                $receipt["ad2_saved"] = $true
-            }
-        } else {
-            $receipt["diagnostic"] = $diagnostic
+        if ($binding.PSObject.Properties["divider"] -and $null -ne $binding.divider) {
+            $chipClk.Divider = [int]$binding.divider
         }
-        Write-Utf8Atomic -TargetPath $receiptPath -Content ($receipt | ConvertTo-Json -Depth 5)
+        $camClk.ChipClock = $chipClk
+    }
+
+    # Route osc.out -> amp.in
+    $currentStage = "COM:Wire_osc_to_amp"
+    $oscOut = Get-ComItemByName -Collection $oscCam.Contacts -Name ([string]$ad2Cfg.osc.out_contact)
+    $ampIn  = Get-ComItemByName -Collection $ampCam.Contacts -Name ([string]$ad2Cfg.amp.in_contact)
+    $oscOut.ConnectWire($ampIn) | Out-Null
+    if (-not $oscOut.IsConnected($ampIn)) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "route_rejected" -Message "AD2 rejected wire osc.out -> amp.in" -Path "/connections/0")
+        throw "Candidate rejected"
+    }
+
+    # Configure IOCell output mode BEFORE resolving its Contacts, then wire amp.out -> IOCell.In
+    $currentStage = "COM:Wire_amp_to_output"
+    $ampOut = Get-ComItemByName -Collection $ampCam.Contacts -Name ([string]$ad2Cfg.amp.out_contact)
+    $ioCell = Get-ComItemByName -Collection $chip.IOCells -Name ([string]$ad2Cfg.output.cell)
+    $modeOpt = Get-ComItemByName -Collection $ioCell.Options -Name "mode"
+    $modeOpt.SelectedChoice = "Output"
+    if ($ad2Cfg.output.PSObject.Properties["options"] -and $null -ne $ad2Cfg.output.options) {
+        foreach ($optProp in $ad2Cfg.output.options.PSObject.Properties) {
+            $optObj = Get-ComItemByName -Collection $ioCell.Options -Name $optProp.Name
+            $optObj.SelectedChoice = [string]$optProp.Value
+        }
+    }
+    $ioIn = Get-ComItemByName -Collection $ioCell.Contacts -Name ([string]$ad2Cfg.output.input_contact)
+    $ampOut.ConnectWire($ioIn) | Out-Null
+    if (-not $ampOut.IsConnected($ioIn)) {
+        $status = "rejected"
+        $diagnostics += (New-Diagnostic -Code "route_rejected" -Message "AD2 rejected wire amp.out -> output.in" -Path "/connections/1")
+        throw "Candidate rejected"
+    }
+
+    # Export primary AN231E04 AHF
+    $currentStage = "COM:WriteConfigData"
+    if (Test-Path -LiteralPath $ahfOutPath) { Remove-Item -LiteralPath $ahfOutPath -Force }
+    $chip.WriteConfigData($ahfOutPath, 0)
+
+    Assert-PlainLocalFile -Path $ahfOutPath -MaxBytes $MaxAhfBytes -Label $OutputAhfName
+    $ahfBytes = [System.IO.File]::ReadAllBytes($ahfOutPath)
+    $ahfSha   = Get-Sha256Hex -Bytes $ahfBytes
+
+    $status = "ok"
+    $artifact = [ordered]@{
+        format     = "an231e04-primary-ahf"
+        filename   = $OutputAhfName
+        byte_count = $ahfBytes.Length
+        sha256     = $ahfSha
     }
 } catch {
-    # If receipt persistence itself fails, force nonzero exit
-    $exitCode = 1
+    if ($status -ne "rejected") {
+        $status = "error"
+        $diagnostics += (New-Diagnostic -Code "com_or_runtime_error" -Message "[$currentStage] $($_.Exception.Message)")
+    }
+} finally {
+    $camInstances.Clear()
+    $chip = $null
+    if ($null -ne $workspace) {
+        try { $workspace.Clear() } catch {
+            $cleanupFailed = $true
+            $cleanupDiagnostic = "Workspace.Clear failed: $($_.Exception.Message)"
+        }
+        $workspace = $null
+    }
+    if ($null -ne $ad2App) {
+        try { $ad2App.Quit() } catch {
+            $cleanupFailed = $true
+            $cleanupDiagnostic = "Application.Quit failed: $($_.Exception.Message)"
+        }
+        try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ad2App) } catch {}
+        $ad2App = $null
+    }
+    [System.GC]::Collect()
+    [System.GC]::WaitForPendingFinalizers()
 }
 
-exit $exitCode
+if ($cleanupFailed) {
+    $status = "error"
+    $artifact = $null
+    $diagnostics += (New-Diagnostic -Code "com_cleanup_failed" -Message $cleanupDiagnostic)
+}
+
+$receiptObj = [ordered]@{
+    schema_version = 1
+    request_id     = $requestId
+    circuit_sha256 = $circuitSha
+    profile_id     = $profileId
+    status         = $status
+    backend        = $ExpectedBackend
+    build          = $buildString
+    diagnostics    = $diagnostics
+}
+if ($status -eq "ok" -and $null -ne $artifact) {
+    $receiptObj["artifact"] = $artifact
+}
+
+if (Test-Path -LiteralPath $JobDirectory -PathType Container) {
+    $resultPath = Join-Path $JobDirectory "result.json"
+    Write-AtomicJson -TargetPath $resultPath -Object $receiptObj
+}
+
+if ($cleanupFailed) {
+    exit 1
+}
+exit 0

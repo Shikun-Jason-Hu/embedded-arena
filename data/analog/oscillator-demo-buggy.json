@@ -1,37 +1,29 @@
 {
-  "target": "AN231E04",
-  "profile_id": "an231e04_oscillator_demo_v1",
-  "save_ad2": false,
+  "schema_version": 1,
   "modules": [
     {
-      "id": "cam1",
-      "type": "FilterBiquad",
-      "parameters": {
-        "CornerFrequency": 18.5,
-        "Q": 5,
-        "Gain": 1
+      "id": "osc",
+      "type": "DEMO_OSCILLATOR",
+      "params": {
+        "frequency_setting": 80
       }
     },
     {
-      "id": "cam2",
-      "type": "GainInv",
-      "parameters": {
-        "Gain": 2.4
+      "id": "amp",
+      "type": "DEMO_AMPLIFIER",
+      "params": {
+        "gain_setting": 1.25
       }
     }
   ],
-  "wires": [
+  "connections": [
     {
-      "from_module": "cam1",
-      "from_contact": "Out",
-      "to_module": "cam2",
-      "to_contact": "In"
+      "from": "osc.out",
+      "to": "amp.in"
     },
     {
-      "from_module": "cam2",
-      "from_contact": "Out",
-      "to_module": "cam1",
-      "to_contact": "In"
+      "from": "amp.out",
+      "to": "output.in"
     }
   ]
 }
