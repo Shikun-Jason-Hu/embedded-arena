@@ -30,7 +30,7 @@ function Get-ComItemByName($col, [string]$name) {
     throw "COM item '$name' not found."
 }
 
-while ($null -ne ($line = [Console]::In.ReadLine())) {
+:serverLoop while ($null -ne ($line = [Console]::In.ReadLine())) {
     if ([string]::IsNullOrWhiteSpace($line)) { continue }
     $cmd = $line | ConvertFrom-Json
     $resp = @{ ok = $true; result = $null; error = $null }
@@ -167,9 +167,13 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             }
             "Close" {
                 $cams.Clear()
+                $c = $null
+                $auxChip = $null
                 $chip = $null
                 if ($null -ne $workspace) { try { $workspace.Clear() } catch {}; $workspace = $null }
                 $ad2Doc = $null
+                [System.GC]::Collect()
+                [System.GC]::WaitForPendingFinalizers()
                 if ($null -ne $ad2App) {
                     try { $ad2App.Quit() } catch {}
                     try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ad2App) } catch {}
@@ -180,7 +184,7 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
                 $resp.result = $true
                 [Console]::Out.WriteLine(($resp | ConvertTo-Json -Compress -Depth 6))
                 [Console]::Out.Flush()
-                break
+                break serverLoop
             }
             default {
                 throw "Unknown operation: $($cmd.op)"

@@ -260,12 +260,17 @@ class AD2ComWrapper:
             except Exception:
                 pass
             finally:
-                if self._proc.stdin:
-                    self._proc.stdin.close()
+                for stream in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
+                    if stream is not None:
+                        try:
+                            stream.close()
+                        except Exception:
+                            pass
                 try:
                     self._proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
                     self._proc.kill()
+                    self._proc.wait(timeout=2)
                 self._proc = None
 
     def List_available_cams(self) -> list[str]:

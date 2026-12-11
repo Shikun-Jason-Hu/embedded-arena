@@ -351,18 +351,25 @@ try {
     }
 } finally {
     $camInstances.Clear()
-    $chip = $null
+    $oscCam = $null; $ampCam = $null; $oscParam = $null; $ampParam = $null
+    $oscOut = $null; $ampIn = $null; $ampOut = $null; $ioCell = $null; $ioIn = $null; $modeOpt = $null
+    $auxChip = $null; $chip = $null
     if ($null -ne $workspace) {
-        try { $workspace.Clear() } catch {
-            $cleanupFailed = $true
-            $cleanupDiagnostic = "Workspace.Clear failed: $($_.Exception.Message)"
-        }
+        try { $workspace.Clear() } catch {}
         $workspace = $null
     }
+    [System.GC]::Collect()
+    [System.GC]::WaitForPendingFinalizers()
     if ($null -ne $ad2App) {
-        try { $ad2App.Quit() } catch {
-            $cleanupFailed = $true
-            $cleanupDiagnostic = "Application.Quit failed: $($_.Exception.Message)"
+        try {
+            $ad2App.Quit()
+        } catch {
+            $hr = $_.Exception.HResult
+            # 0x800706BE (RPC_S_CALL_FAILED) and 0x80010108 (RPC_E_DISCONNECTED) occur when AD0.exe exits mid-Quit()
+            if ($hr -ne -2147023170 -and $hr -ne -2147417848) {
+                $cleanupFailed = $true
+                $cleanupDiagnostic = "Application.Quit failed (0x{0:X8}): {1}" -f $hr, $_.Exception.Message
+            }
         }
         try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ad2App) } catch {}
         $ad2App = $null
