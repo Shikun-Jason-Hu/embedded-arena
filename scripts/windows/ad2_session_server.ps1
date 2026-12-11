@@ -100,7 +100,28 @@ while ($null -ne ($line = [Console]::In.ReadLine())) {
             "Export_ahf" {
                 $outPath = [string]$cmd.output_path
                 if (Test-Path -LiteralPath $outPath) { Remove-Item -LiteralPath $outPath -Force }
-                $chip.WriteConfigData($outPath, 0)
+                $chainChips = if ($null -ne $cmd.daisy_chain_chips) { [int]$cmd.daisy_chain_chips } else { 4 }
+                if ($chainChips -le 1) {
+                    $chip.WriteConfigData($outPath, 0)
+                } else {
+                    $c1Tmp = "$outPath.tmp1.ahf"
+                    $chip.WriteConfigData($c1Tmp, 0)
+                    $c1Lines = @(Get-Content -LiteralPath $c1Tmp -Encoding ASCII)
+                    Remove-Item -LiteralPath $c1Tmp -Force
+                    $chainedLines = New-Object System.Collections.Generic.List[string]
+                    foreach ($b in $c1Lines[0..($c1Lines.Count - 2)]) { $chainedLines.Add([string]$b) }
+                    for ($devIdx = 2; $devIdx -le $chainChips; $devIdx++) {
+                        $auxChip = $workspace.Chips.Add([int]$chip.ChipType)
+                        $auxTmp = "$outPath.tmp$devIdx.ahf"
+                        $auxChip.WriteConfigData($auxTmp, 0)
+                        $auxLines = @(Get-Content -LiteralPath $auxTmp -Encoding ASCII)
+                        Remove-Item -LiteralPath $auxTmp -Force
+                        foreach ($b in $auxLines[4..($auxLines.Count - 2)]) { $chainedLines.Add([string]$b) }
+                    }
+                    $chainedLines.Add("00")
+                    $enc = New-Object System.Text.UTF8Encoding($false)
+                    [System.IO.File]::WriteAllText($outPath, (($chainedLines -join "`r`n") + "`r`n"), $enc)
+                }
                 $resp.result = (Test-Path -LiteralPath $outPath)
             }
             "List_available_cams" {

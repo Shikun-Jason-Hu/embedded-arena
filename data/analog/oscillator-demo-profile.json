@@ -40,8 +40,9 @@
     "output": {
       "cell": "IOCell1",
       "input_contact": "In",
-      "wiring": "AN231E04 IOCell1 (Bypass Output) -> SDS804X CH1 (1x probe, shared GND)"
-    }
+      "wiring": "AN231E04 IOCell1 (Bypass Output, J10 FPAA0_O1P_TP) -> SDS804X CH1 / ESP32-S3 GPIO4 (1k series resistor, shared GND on Pi Pin 39)"
+    },
+    "daisy_chain_chips": 4
   },
   "scope": {
     "idn_model": "SDS804X",
@@ -49,7 +50,7 @@
     "coupling": "DC",
     "volts_per_div": 0.5,
     "offset_v": 1.5,
-    "seconds_per_div": 0.00001,
+    "seconds_per_div": 1e-05,
     "trigger_level_v": 1.5,
     "trigger_slope": "rising",
     "io_timeout_s": 5.0,

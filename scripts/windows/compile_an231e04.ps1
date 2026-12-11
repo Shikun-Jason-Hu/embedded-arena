@@ -295,10 +295,43 @@ try {
         throw "Candidate rejected"
     }
 
-    # Export primary AN231E04 AHF
+    # Export primary AN231E04 AHF (chained across quad-FPAA daisy chain when daisy_chain_chips > 1)
     $currentStage = "COM:WriteConfigData"
     if (Test-Path -LiteralPath $ahfOutPath) { Remove-Item -LiteralPath $ahfOutPath -Force }
-    $chip.WriteConfigData($ahfOutPath, 0)
+    $chainChips = 4
+    if ($ad2Cfg.PSObject.Properties["daisy_chain_chips"] -and $null -ne $ad2Cfg.daisy_chain_chips) {
+        $chainChips = [int]$ad2Cfg.daisy_chain_chips
+    }
+    if ($chainChips -le 1) {
+        $chip.WriteConfigData($ahfOutPath, 0)
+    } else {
+        $c1Tmp = Join-Path $JobDirectory ".tmp_chip1.ahf"
+        $chip.WriteConfigData($c1Tmp, 0)
+        $c1Lines = @(Get-Content -LiteralPath $c1Tmp -Encoding ASCII)
+        Remove-Item -LiteralPath $c1Tmp -Force
+        if ($c1Lines.Count -lt 12 -or $c1Lines[$c1Lines.Count - 1] -ne "00") {
+            throw "Unexpected primary AHF structure from Chip 1 (lines=$($c1Lines.Count))"
+        }
+        $chainedLines = New-Object System.Collections.Generic.List[string]
+        foreach ($b in $c1Lines[0..($c1Lines.Count - 2)]) {
+            $chainedLines.Add([string]$b)
+        }
+        for ($devIdx = 2; $devIdx -le $chainChips; $devIdx++) {
+            $auxChip = $workspace.Chips.Add([int]$ad2Cfg.chip_type)
+            $auxTmp = Join-Path $JobDirectory ".tmp_chip$devIdx.ahf"
+            $auxChip.WriteConfigData($auxTmp, 0)
+            $auxLines = @(Get-Content -LiteralPath $auxTmp -Encoding ASCII)
+            Remove-Item -LiteralPath $auxTmp -Force
+            if ($auxLines.Count -lt 12 -or $auxLines[$auxLines.Count - 1] -ne "00") {
+                throw "Unexpected passthrough AHF structure from Chip $devIdx (lines=$($auxLines.Count))"
+            }
+            foreach ($b in $auxLines[4..($auxLines.Count - 2)]) {
+                $chainedLines.Add([string]$b)
+            }
+        }
+        $chainedLines.Add("00")
+        Write-Utf8NoBom -Path $ahfOutPath -Content (($chainedLines -join "`r`n") + "`r`n")
+    }
 
     Assert-PlainLocalFile -Path $ahfOutPath -MaxBytes $MaxAhfBytes -Label $OutputAhfName
     $ahfBytes = [System.IO.File]::ReadAllBytes($ahfOutPath)
