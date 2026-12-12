@@ -2,12 +2,19 @@ from pathlib import Path
 from typing import Any
 import numpy as np
 import json
+from time import sleep
+import os
 
 from schemas import CheckResult, RunState, StrictBaseModel
-from embedded_arena.hardware.analog.sds804x import Waveform
+from embedded_arena.hardware.analog.sds804x import Waveform, SDS804XDriver
 from embedded_arena.hardware.analog.measurements import calculate_peak_to_peak, calculate_frequency
 from embedded_arena.hardware.analog.fpaa.pika import PiKaStatus
 from checks.common import existing_file
+from embedded_arena.hardware.analog.fpaa.remote import RemotePiKaController
+from embedded_arena.hardware.analog.compiler import (
+    make_request,
+    compile_circuit,
+)
 
 
 class Input(StrictBaseModel):
@@ -57,7 +64,31 @@ def program_and_capture(
     scope_host: str | None,
     usb_resource: str | None,
 ) -> tuple[PiKaStatus, Waveform]:
-    pass
+    with SDS804XDriver (host=scope_host, usb_resource=usb_resource) as scope:
+        
+        identity = scope.identify()
+        if not identity:
+            raise ValueError("Can't idenifty the scope")
+        scope.configure_channel(1,
+                                enabled=True,
+                                coupling="DC",
+                                volts_per_div=0.5,
+                                offset=0.0,)
+        scope.configure_edge_trigger(1, level=0.5,
+                                    slope="RISING",)
+        seconds_per_div = profile["seconds_per_div"]
+        scope.set_timebase(seconds_per_div)
+        with RemotePiKaController(
+            host=pi_host,
+            remote_python=remote_python,
+        ) as pi:
+            status= pi.load_configuration(ahf)
+            if not status.err_b:
+                raise RuntimeError("Fail to load configuration")
+            sleep(1)
+            waveform = scope.read_waveform(1)
+
+        return status, waveform
 
 
 def evaluate_waveform(
@@ -116,4 +147,67 @@ def save_evidence(
 
 
 def check(state: RunState, input: Input) -> CheckResult:
-    pass
+    profile = load_profile(Path(input.demo_profile))
+
+    source, circuit =read_candidate(state=state,relative_path= input.circuit_path, profile=profile)
+    iter_dir = (
+        Path(state.metadata["output_dir"])
+        / f"trial_{state.trial_index}"
+        / f"iter_{state.iteration_index}"
+    )
+
+    iter_dir.mkdir(parents=True, exist_ok=True)
+
+    destination = iter_dir / "design.ahf"
+
+    request = make_request(
+        circuit,
+        profile_id=profile["profile_id"],
+    )
+    compiled = compile_circuit(
+        request,
+        job_root=Path(os.environ["ANALOG_DEMO_JOB_ROOT"]),
+        script=Path(os.environ["ANALOG_DEMO_SCRIPT"]),
+        profile_path=Path(input.demo_profile).resolve(),
+        powershell=os.environ["ANALOG_DEMO_PS"],
+        expected_build=profile["ad2"]["build"],
+        destination=destination,
+    )
+
+    status, waveform = program_and_capture(
+        compiled.path,
+        profile=profile,
+        pi_host=os.environ["ANALOG_DEMO_PI"],
+        remote_python=os.environ.get("ANALOG_DEMO_PI_PYTHON", "python3"),
+        scope_host=os.environ.get("ANALOG_DEMO_SCOPE_HOST"),
+        usb_resource=os.environ.get("ANALOG_DEMO_SCOPE_USB"),
+    )
+
+    result = evaluate_waveform(
+        waveform,
+        profile=profile,
+    )
+    save_evidence(
+        iter_dir,
+        record=result,
+        source=source,
+        waveform=waveform,
+        receipt=compiled.receipt,
+    )
+    objective = profile["objective"]
+
+    feedback = (
+        f"Frequency: {result['frequency_hz']} Hz\n"
+        f"Target frequency: {objective['target_frequency_hz']} Hz\n"
+        f"Vpp: {result['vpp_v']} V\n"
+        f"Target Vpp: {objective['target_vpp_v']} V\n"
+        f"Score: {result['score']}\n"
+        f"Passed: {result['passed']}"
+    )
+
+    return CheckResult(
+        success=result["passed"],
+        score=result["score"],
+        score_unit="normalized",
+        feedback=feedback,
+    )
