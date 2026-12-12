@@ -1,9 +1,50 @@
 $ErrorActionPreference = "Stop"
 $ad2App = $null
+$ownedAd2Pid = $null
 $ad2Doc = $null
 $workspace = $null
 $chip = $null
 $cams = @{}
+
+function Close-Ad2Instance {
+    param(
+        [object]$App,
+        [Nullable[int]]$PidToKill
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if ($null -ne $PidToKill) {
+            Start-Process -FilePath "cmd.exe" -WindowStyle Hidden -ArgumentList @(
+                "/c",
+                "ping -n 4 127.0.0.1 >nul & taskkill /F /T /PID $PidToKill >nul 2>&1"
+            ) | Out-Null
+        }
+        if ($null -ne $App) {
+            try { $App.Document.Saved = $true } catch {}
+            try {
+                $App.Quit(2)
+            } catch {
+                try { $App.Quit(0) } catch { try { $App.Quit() } catch {} }
+            }
+            try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($App) } catch {}
+        }
+        if ($null -ne $PidToKill) {
+            $p = Get-Process -Id $PidToKill -ErrorAction SilentlyContinue
+            if ($null -ne $p) {
+                try {
+                    $p.Kill()
+                    $null = $p.WaitForExit(2000)
+                } catch {}
+                if ($null -ne (Get-Process -Id $PidToKill -ErrorAction SilentlyContinue)) {
+                    & taskkill.exe /F /T /PID $PidToKill 2>$null | Out-Null
+                }
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
 
 function Get-ComItems($col) {
     $out = @()
@@ -37,7 +78,11 @@ function Get-ComItemByName($col, [string]$name) {
     try {
         switch ($cmd.op) {
             "Connect" {
+                $beforePids = @(Get-Process -Name AD0,AD20 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
                 $ad2App = New-Object -ComObject AnadigmDesigner2.Application
+                $afterPids = @(Get-Process -Name AD0,AD20 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+                $newPids = @($afterPids | Where-Object { $beforePids -notcontains $_ })
+                $ownedAd2Pid = if ($newPids.Count -gt 0) { [int]$newPids[0] } elseif ($afterPids.Count -eq 1) { [int]$afterPids[0] } else { $null }
                 $resp.result = $true
             }
             "Create_design" {
@@ -100,7 +145,7 @@ function Get-ComItemByName($col, [string]$name) {
             "Export_ahf" {
                 $outPath = [string]$cmd.output_path
                 if (Test-Path -LiteralPath $outPath) { Remove-Item -LiteralPath $outPath -Force }
-                $chainChips = if ($null -ne $cmd.daisy_chain_chips) { [int]$cmd.daisy_chain_chips } else { 4 }
+                $chainChips = if ($cmd.PSObject.Properties["daisy_chain_chips"] -and $null -ne $cmd.daisy_chain_chips) { [int]$cmd.daisy_chain_chips } else { 4 }
                 if ($chainChips -le 1) {
                     $chip.WriteConfigData($outPath, 0)
                 } else {
@@ -170,15 +215,11 @@ function Get-ComItemByName($col, [string]$name) {
                 $c = $null
                 $auxChip = $null
                 $chip = $null
-                if ($null -ne $workspace) { try { $workspace.Clear() } catch {}; $workspace = $null }
+                $workspace = $null
                 $ad2Doc = $null
-                [System.GC]::Collect()
-                [System.GC]::WaitForPendingFinalizers()
-                if ($null -ne $ad2App) {
-                    try { $ad2App.Quit() } catch {}
-                    try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ad2App) } catch {}
-                    $ad2App = $null
-                }
+                Close-Ad2Instance -App $ad2App -PidToKill $ownedAd2Pid
+                $ad2App = $null
+                $ownedAd2Pid = $null
                 [System.GC]::Collect()
                 [System.GC]::WaitForPendingFinalizers()
                 $resp.result = $true

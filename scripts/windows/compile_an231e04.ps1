@@ -44,6 +44,46 @@ function Get-Sha256Hex {
     }
 }
 
+function Close-Ad2Instance {
+    param(
+        [object]$App,
+        [Nullable[int]]$PidToKill
+    )
+    $prevEap = $ErrorActionPreference
+    $ErrorActionPreference = "Continue"
+    try {
+        if ($null -ne $PidToKill) {
+            Start-Process -FilePath "cmd.exe" -WindowStyle Hidden -ArgumentList @(
+                "/c",
+                "ping -n 4 127.0.0.1 >nul & taskkill /F /T /PID $PidToKill >nul 2>&1"
+            ) | Out-Null
+        }
+        if ($null -ne $App) {
+            try { $App.Document.Saved = $true } catch {}
+            try {
+                $App.Quit(2)
+            } catch {
+                try { $App.Quit(0) } catch { try { $App.Quit() } catch {} }
+            }
+            try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($App) } catch {}
+        }
+        if ($null -ne $PidToKill) {
+            $p = Get-Process -Id $PidToKill -ErrorAction SilentlyContinue
+            if ($null -ne $p) {
+                try {
+                    $p.Kill()
+                    $null = $p.WaitForExit(2000)
+                } catch {}
+                if ($null -ne (Get-Process -Id $PidToKill -ErrorAction SilentlyContinue)) {
+                    & taskkill.exe /F /T /PID $PidToKill 2>$null | Out-Null
+                }
+            }
+        }
+    } finally {
+        $ErrorActionPreference = $prevEap
+    }
+}
+
 function Assert-PlainLocalFile {
     param(
         [Parameter(Mandatory)][string]$Path,
@@ -210,9 +250,17 @@ try {
     }
     Write-AtomicJson -TargetPath $processPath -Object $procRecord
 
-    # Activate AnadigmDesigner2 COM
+    # Activate AnadigmDesigner2 COM and record job-owned AD0/AD20 process PID
     $currentStage = "COM:Application"
+    $beforeAd2Pids = @(Get-Process -Name AD0,AD20 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
     $ad2App = New-Object -ComObject AnadigmDesigner2.Application
+    $afterAd2Pids = @(Get-Process -Name AD0,AD20 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
+    $ownedAd2Pids = @($afterAd2Pids | Where-Object { $beforeAd2Pids -notcontains $_ })
+    $ownedAd2Pid = if ($ownedAd2Pids.Count -gt 0) { [int]$ownedAd2Pids[0] } elseif ($afterAd2Pids.Count -eq 1) { [int]$afterAd2Pids[0] } else { $null }
+    if ($null -ne $ownedAd2Pid) {
+        $procRecord["ad2_pid"] = $ownedAd2Pid
+        Write-AtomicJson -TargetPath $processPath -Object $procRecord
+    }
     $ad2App.Document.OpenNew() | Out-Null
     $workspace = $ad2App.Workspace
     if ($null -eq $workspace) {
@@ -353,27 +401,10 @@ try {
     $camInstances.Clear()
     $oscCam = $null; $ampCam = $null; $oscParam = $null; $ampParam = $null
     $oscOut = $null; $ampIn = $null; $ampOut = $null; $ioCell = $null; $ioIn = $null; $modeOpt = $null
-    $auxChip = $null; $chip = $null
-    if ($null -ne $workspace) {
-        try { $workspace.Clear() } catch {}
-        $workspace = $null
-    }
-    [System.GC]::Collect()
-    [System.GC]::WaitForPendingFinalizers()
-    if ($null -ne $ad2App) {
-        try {
-            $ad2App.Quit()
-        } catch {
-            $hr = $_.Exception.HResult
-            # 0x800706BE (RPC_S_CALL_FAILED) and 0x80010108 (RPC_E_DISCONNECTED) occur when AD0.exe exits mid-Quit()
-            if ($hr -ne -2147023170 -and $hr -ne -2147417848) {
-                $cleanupFailed = $true
-                $cleanupDiagnostic = "Application.Quit failed (0x{0:X8}): {1}" -f $hr, $_.Exception.Message
-            }
-        }
-        try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ad2App) } catch {}
-        $ad2App = $null
-    }
+    $auxChip = $null; $chip = $null; $workspace = $null
+    Close-Ad2Instance -App $ad2App -PidToKill $ownedAd2Pid
+    $ad2App = $null
+    $ownedAd2Pid = $null
     [System.GC]::Collect()
     [System.GC]::WaitForPendingFinalizers()
 }

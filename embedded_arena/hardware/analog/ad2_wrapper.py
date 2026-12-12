@@ -213,21 +213,40 @@ class AD2ComWrapper:
             )
         )
 
-    def Export_ahf(self, output_path: str | Path) -> Path:
-        """Export the primary AN231E04 AHF configuration via WriteConfigData(path, 0)."""
+    def Export_ahf(self, output_path: str | Path, daisy_chain_chips: int = 4) -> Path:
+        """Export the AN231E04 AHF configuration (default 4-chip PiKa daisy chain)."""
+        chain_len = int(daisy_chain_chips)
+        if chain_len < 1:
+            raise ValueError("daisy_chain_chips must be >= 1")
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
         if self._is_windows:
             win_out = str(out.resolve())
             if out.exists():
                 out.unlink()
-            self._chip.WriteConfigData(win_out, 0)
+            if chain_len == 1:
+                self._chip.WriteConfigData(win_out, 0)
+            else:
+                c1_tmp = out.with_suffix(".tmp1.ahf")
+                self._chip.WriteConfigData(str(c1_tmp.resolve()), 0)
+                c1_lines = c1_tmp.read_text(encoding="ascii").splitlines()
+                c1_tmp.unlink(missing_ok=True)
+                chained = list(c1_lines[:-1])
+                for dev_idx in range(2, chain_len + 1):
+                    aux = self._workspace.Chips.Add(int(self._chip.ChipType))
+                    aux_tmp = out.with_suffix(f".tmp{dev_idx}.ahf")
+                    aux.WriteConfigData(str(aux_tmp.resolve()), 0)
+                    aux_lines = aux_tmp.read_text(encoding="ascii").splitlines()
+                    aux_tmp.unlink(missing_ok=True)
+                    chained.extend(aux_lines[4:-1])
+                chained.append("00")
+                out.write_bytes(("\r\n".join(chained) + "\r\n").encode("ascii"))
             if not out.is_file() or out.stat().st_size == 0:
                 raise AD2ComError(f"WriteConfigData produced no output at {out}")
             return out
 
         win_out = self._to_windows_path(out)
-        self._rpc("Export_ahf", output_path=win_out)
+        self._rpc("Export_ahf", output_path=win_out, daisy_chain_chips=chain_len)
         if not out.is_file() or out.stat().st_size == 0:
             raise AD2ComError(f"WriteConfigData produced no output at {out}")
         return out
@@ -238,15 +257,13 @@ class AD2ComWrapper:
             try:
                 self._cams.clear()
                 self._chip = None
-                if self._workspace is not None:
-                    try:
-                        self._workspace.Clear()
-                    except Exception:
-                        pass
-                    self._workspace = None
+                self._workspace = None
                 self._doc = None
                 if self._app is not None:
-                    self._app.Quit()
+                    try:
+                        self._app.Quit(2)
+                    except Exception:
+                        self._app.Quit()
                     self._app = None
             finally:
                 if self._pythoncom is not None:
@@ -332,6 +349,7 @@ class AD2ComWrapper:
     set_clock = Set_clock
     connect_wire = Connect_wire
     export_ahf = Export_ahf
+    ExportAHF = Export_ahf
     close = Close
     list_available_cams = List_available_cams
     list_cams = List_cams
