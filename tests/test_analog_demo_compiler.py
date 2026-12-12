@@ -11,15 +11,21 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
+import pytest
+
 from embedded_arena.hardware.analog.ad2_wrapper import AD2ComError, AD2ComWrapper
 from embedded_arena.hardware.analog.compiler import (
     CompileFailure,
     compile_circuit,
     make_request,
     verify_export,
+    windows_path,
 )
 
 EXPECTED_BUILD = "AnadigmDesigner2 2.8.0.10"
+FIXTURES = Path(__file__).resolve().parents[1] / "data" / "analog"
+
+# Parser fixture only. These bytes were never compiled by AD2.
 SAMPLE_AHF_BYTES = bytes.fromhex("00 00 00 00 00 D5 B7 20 01 00 01 C1 2A 00")
 SAMPLE_AHF_TEXT = ("\r\n".join(f"{b:02X}" for b in SAMPLE_AHF_BYTES) + "\r\n").encode("ascii")
 
@@ -45,6 +51,7 @@ def make_receipt(
     status: str = "ok",
     build: str = EXPECTED_BUILD,
     diagnostics: list[dict] | None = None,
+    **overrides,
 ) -> dict:
     receipt: dict = {
         "schema_version": 1,
@@ -55,6 +62,7 @@ def make_receipt(
         "backend": "ad2-com",
         "build": build,
         "diagnostics": diagnostics or [],
+        **overrides,
     }
     if status == "ok":
         receipt["artifact"] = {
@@ -66,223 +74,254 @@ def make_receipt(
     return receipt
 
 
-class MakeRequestTests(TestCase):
-    def test_canonical_sha256_is_invariant_to_key_order(self):
-        c1 = sample_circuit(80.0, 1.25)
-        c2 = {
-            "connections": list(c1["connections"]),
-            "modules": [
-                {"params": {"frequency_setting": 80.0}, "type": "DEMO_OSCILLATOR", "id": "osc"},
-                {"params": {"gain_setting": 1.25}, "type": "DEMO_AMPLIFIER", "id": "amp"},
-            ],
-            "schema_version": 1,
-        }
-        r1 = make_request(c1, profile_id="an231e04-osc-demo-v1")
-        r2 = make_request(c2, profile_id="an231e04-osc-demo-v1")
-        self.assertEqual(r1["circuit_sha256"], r2["circuit_sha256"])
-        self.assertNotEqual(r1["request_id"], r2["request_id"])
-        self.assertEqual(r1["profile_id"], "an231e04-osc-demo-v1")
+@pytest.fixture
+def request_data():
+    circuit = json.loads((FIXTURES / "oscillator-demo-buggy.json").read_text())
+    return make_request(circuit, profile_id="an231e04-osc-demo-v1")
 
 
-class VerifyExportTests(TestCase):
-    def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.job_dir = Path(temp.name)
-        self.request = make_request(sample_circuit(), profile_id="an231e04-osc-demo-v1")
+def write_result(job, request, *, ahf=SAMPLE_AHF_TEXT, status="ok", **fields):
+    receipt = make_receipt(request, ahf_bytes=ahf, status=status, **fields)
+    if status == "ok":
+        (job / "design.ahf").write_bytes(ahf)
+    (job / "result.json").write_text(json.dumps(receipt), encoding="utf-8")
+    return receipt
 
-    def write_job_files(self, receipt: dict, ahf_bytes: bytes | None = SAMPLE_AHF_TEXT) -> None:
-        (self.job_dir / "result.json").write_text(json.dumps(receipt), encoding="utf-8")
-        if ahf_bytes is not None:
-            (self.job_dir / "design.ahf").write_bytes(ahf_bytes)
 
-    def test_accepts_valid_receipt_and_ahf(self):
-        receipt = make_receipt(self.request)
-        self.write_job_files(receipt)
-        parsed, raw = verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertEqual(parsed["status"], "ok")
-        self.assertEqual(raw, SAMPLE_AHF_TEXT)
+def test_accepts_valid_receipt_and_ahf(tmp_path, request_data):
+    receipt = write_result(tmp_path, request_data)
+    parsed, raw = verify_export(tmp_path, request_data, expected_build=EXPECTED_BUILD)
+    assert parsed == receipt
+    assert raw == SAMPLE_AHF_TEXT
 
-    def test_rejects_stale_request_id_and_build_mismatch(self):
-        bad_id = make_receipt(self.request)
-        bad_id["request_id"] = "wrong-id"
-        self.write_job_files(bad_id)
-        with self.assertRaises(CompileFailure) as ctx:
-            verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertEqual(ctx.exception.code, "stale_receipt")
 
-        bad_build = make_receipt(self.request, build="AnadigmDesigner2 2.7.0.0")
-        self.write_job_files(bad_build)
-        with self.assertRaises(CompileFailure) as ctx2:
-            verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertEqual(ctx2.exception.code, "build_mismatch")
+def test_request_snapshot_and_digest(request_data):
+    circuit = request_data["circuit"]
+    reordered = dict(reversed(list(circuit.items())))
+    reordered["modules"] = [dict(reversed(list(module.items()))) for module in circuit["modules"]]
+    retry = make_request(reordered, profile_id=request_data["profile_id"])
+    assert retry["profile_id"] == request_data["profile_id"]
+    assert retry["request_id"] != request_data["request_id"]
+    assert retry["circuit_sha256"] == request_data["circuit_sha256"]
+    reference = json.loads((FIXTURES / "oscillator-demo-reference.json").read_text())
+    assert (
+        make_request(reference, profile_id=retry["profile_id"])["circuit_sha256"]
+        != retry["circuit_sha256"]
+    )
+    circuit["modules"][0]["params"]["frequency_setting"] = float("nan")
+    assert retry["circuit"]["modules"][0]["params"]["frequency_setting"] == 80
+    with pytest.raises(ValueError):
+        make_request(circuit, profile_id=retry["profile_id"])
 
-    def test_distinguishes_candidate_rejection_from_compiler_error(self):
-        rejected = make_receipt(
-            self.request,
-            status="rejected",
-            diagnostics=[{"code": "out_of_bounds", "message": "Fo out of range", "path": "/modules/0"}],
+
+def test_windows_path_passes_spaces_as_one_argument(tmp_path):
+    path = tmp_path / "job with spaces"
+    path.mkdir()
+    with patch(
+        "subprocess.run",
+        return_value=subprocess.CompletedProcess([], 0, stdout="C:\\job with spaces\r\n"),
+    ) as run:
+        assert windows_path(path) == "C:\\job with spaces"
+        assert run.call_args.args[0] == ["wslpath", "-w", str(path)]
+        run.return_value.stdout = "\\\\wsl.localhost\\Ubuntu"
+        with pytest.raises(CompileFailure, match="Windows drive"):
+            windows_path(path)
+        run.side_effect = subprocess.TimeoutExpired("wslpath", 5)
+        with pytest.raises(CompileFailure, match="timed out") as timeout:
+            windows_path(path)
+        assert timeout.value.code == "interop_path"
+    with pytest.raises(CompileFailure, match="does not exist") as missing:
+        windows_path(path / "missing")
+    assert missing.value.code == "interop_path"
+
+
+@pytest.mark.parametrize(
+    "field,value,code,has_receipt",
+    [
+        ("backend", "mock", "invalid_backend", True),
+        ("request_id", "stale", "stale_receipt", False),
+        ("circuit_sha256", "different", "stale_receipt", False),
+        ("build", "unknown", "build_mismatch", True),
+        ("profile_id", "wrong", "stale_receipt", False),
+    ],
+)
+def test_rejects_mismatched_receipt(tmp_path, request_data, field, value, code, has_receipt):
+    receipt = write_result(tmp_path, request_data, **{field: value})
+    with pytest.raises(CompileFailure) as error:
+        verify_export(tmp_path, request_data, expected_build=EXPECTED_BUILD)
+    assert error.value.code == code
+    assert not error.value.candidate_error
+    assert error.value.receipt == (receipt if has_receipt else None)
+
+
+@pytest.mark.parametrize(
+    "mode,code",
+    [
+        ("missing", "artifact_invalid"),
+        ("changed", "artifact_mismatch"),
+        ("changed_size", "artifact_mismatch"),
+        ("symlink", "artifact_invalid"),
+        ("invalid", "artifact_invalid"),
+        ("spi_limit", "artifact_oversize"),
+        ("ascii_limit", "artifact_invalid"),
+    ],
+)
+def test_rejects_invalid_artifacts(tmp_path, request_data, mode, code):
+    data = {
+        "invalid": b"FF\r\nFF\r\nFF\r\n",
+        "spi_limit": SAMPLE_AHF_TEXT + b"01\n" * 4096,
+        "ascii_limit": SAMPLE_AHF_TEXT + b"01\r\n" * 4096,
+    }.get(mode, SAMPLE_AHF_TEXT)
+    write_result(tmp_path, request_data, ahf=data)
+    design = tmp_path / "design.ahf"
+    if mode == "changed":
+        design.write_bytes(SAMPLE_AHF_TEXT[:-4] + b"04\r\n")
+    if mode == "changed_size":
+        design.write_bytes(SAMPLE_AHF_TEXT + b"04\r\n")
+    if mode in ("missing", "symlink"):
+        design.unlink()
+    if mode == "symlink":
+        other = tmp_path / "other.ahf"
+        other.write_bytes(SAMPLE_AHF_TEXT)
+        design.symlink_to(other)
+    with pytest.raises(CompileFailure) as error:
+        verify_export(tmp_path, request_data, expected_build=EXPECTED_BUILD)
+    assert error.value.code == code
+    assert not error.value.candidate_error
+
+
+@pytest.mark.parametrize(
+    "outcome", ["ok", "rejected", "error", "timeout", "nonzero", "bad_receipt"]
+)
+def test_compile_lifecycle(tmp_path, monkeypatch, request_data, outcome):
+    monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+    script = tmp_path / "compiler with spaces.ps1"
+    script.touch()
+    marker = tmp_path / "state/embedded-arena/analog-demo/recovery-required.json"
+    destination = tmp_path / "design.ahf"
+    job_root = tmp_path / "jobs"
+
+    def native_process(args, **kwargs):
+        job = Path(kwargs["cwd"])
+        assert args == [
+            str(script),
+            "-NoProfile",
+            "-NonInteractive",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-File",
+            "C:\\compiler with spaces.ps1",
+            f"C:\\{job.name}",
+            "C:\\profile.json",
+        ]
+        assert kwargs["shell"] is False
+        assert marker.exists()
+        assert json.loads((job / "request.json").read_text()) == request_data
+        assert (job / "profile.json").read_bytes() == profile.read_bytes()
+        if outcome == "timeout":
+            (job / "process.json").write_text(
+                json.dumps(
+                    {
+                        "wrapper_pid": 42,
+                        "started_at_utc": "2026-12-11T16:00:00Z",
+                        "request_id": request_data["request_id"],
+                    }
+                )
+            )
+            raise subprocess.TimeoutExpired(args, 60)
+        if outcome == "nonzero":
+            return subprocess.CompletedProcess(args, 1)
+        if outcome != "bad_receipt":
+            write_result(
+                job,
+                request_data,
+                status=outcome,
+                diagnostics=[
+                    {
+                        "code": "candidate_invalid",
+                        "message": "Invalid route",
+                        "path": "/connections/0",
+                    }
+                ]
+                if outcome == "rejected"
+                else [{"code": "com_or_runtime_error", "message": "COM failure", "path": None}]
+                if outcome == "error"
+                else [],
+            )
+        return subprocess.CompletedProcess(args, 0)
+
+    profile = FIXTURES / "oscillator-demo-profile.json"
+    options = {
+        "job_root": job_root,
+        "script": script,
+        "profile_path": profile,
+        "powershell": script,
+        "expected_build": EXPECTED_BUILD,
+        "destination": destination,
+    }
+    module = "embedded_arena.hardware.analog.compiler"
+    with (
+        patch(module + ".windows_path", side_effect=lambda path: "C:\\" + path.name),
+        patch("subprocess.run", side_effect=native_process) as run,
+    ):
+        if outcome == "ok":
+            compiled = compile_circuit(request_data, **options)
+            assert compiled.path == destination
+            assert destination.read_bytes() == SAMPLE_AHF_TEXT
+            assert compiled.receipt["request_id"] == request_data["request_id"]
+        else:
+            with pytest.raises(CompileFailure) as error:
+                compile_circuit(request_data, **options)
+            assert error.value.candidate_error is (outcome == "rejected")
+            assert (
+                error.value.code
+                == {
+                    "rejected": "candidate_invalid",
+                    "error": "com_or_runtime_error",
+                    "timeout": "compiler_timeout",
+                    "nonzero": "compiler_nonzero_exit",
+                    "bad_receipt": "malformed_receipt",
+                }[outcome]
+            )
+            if outcome == "rejected":
+                assert error.value.message == "Invalid route"
+                assert error.value.receipt["diagnostics"][0]["path"] == "/connections/0"
+            assert not destination.exists()
+        assert run.call_count == 1
+        if outcome == "timeout":
+            assert marker.exists()
+            assert len(list(job_root.iterdir())) == 1
+            assert json.loads(marker.read_text())["request_id"] == request_data["request_id"]
+        if outcome in ("ok", "rejected"):
+            assert list(job_root.iterdir()) == []
+        # A valid error receipt with zero exit indicates normal worker cleanup.
+        assert marker.exists() is (outcome in ("timeout", "nonzero", "bad_receipt"))
+        if marker.exists():
+            with pytest.raises(CompileFailure) as error:
+                compile_circuit(request_data, **options)
+            assert error.value.code == "recovery_required"
+        assert run.call_count == 1
+        if outcome == "timeout":
+            assert json.loads(marker.read_text()).get("pid") == 42
+
+
+def test_missing_prerequisites_raise_setup_error(tmp_path, request_data):
+    with pytest.raises(CompileFailure) as error:
+        compile_circuit(
+            request_data,
+            job_root=tmp_path / "jobs",
+            script=tmp_path / "missing.ps1",
+            profile_path=FIXTURES / "oscillator-demo-profile.json",
+            powershell=tmp_path / "powershell.exe",
+            expected_build=EXPECTED_BUILD,
+            destination=tmp_path / "out.ahf",
+            state_dir=tmp_path / "state",
         )
-        self.write_job_files(rejected, ahf_bytes=None)
-        with self.assertRaises(CompileFailure) as rej_ctx:
-            verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertTrue(rej_ctx.exception.candidate_error)
-        self.assertEqual(rej_ctx.exception.code, "out_of_bounds")
-
-        err = make_receipt(
-            self.request,
-            status="error",
-            diagnostics=[{"code": "com_or_runtime_error", "message": "COM failure", "path": None}],
-        )
-        self.write_job_files(err, ahf_bytes=None)
-        with self.assertRaises(CompileFailure) as err_ctx:
-            verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertFalse(err_ctx.exception.candidate_error)
-        self.assertEqual(err_ctx.exception.code, "com_or_runtime_error")
-
-    def test_rejects_sha_mismatch_and_invalid_ahf_header(self):
-        receipt = make_receipt(self.request)
-        tampered = bytearray(SAMPLE_AHF_TEXT)
-        tampered[0:2] = b"FF"
-        self.write_job_files(receipt, ahf_bytes=bytes(tampered))
-        with self.assertRaises(CompileFailure) as sha_ctx:
-            verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertEqual(sha_ctx.exception.code, "artifact_mismatch")
-
-        bad_ahf = b"FF\r\nFF\r\nFF\r\n"
-        bad_ahf_receipt = make_receipt(self.request, ahf_bytes=bad_ahf)
-        self.write_job_files(bad_ahf_receipt, ahf_bytes=bad_ahf)
-        with self.assertRaises(CompileFailure) as ahf_ctx:
-            verify_export(self.job_dir, self.request, expected_build=EXPECTED_BUILD)
-        self.assertEqual(ahf_ctx.exception.code, "artifact_invalid")
-
-
-class CompileCircuitTests(TestCase):
-    def setUp(self):
-        temp = TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        self.job_root = self.root / "jobs"
-        self.state_dir = self.root / "state"
-        self.script = self.root / "compile_an231e04.ps1"
-        self.profile = self.root / "profile.json"
-        self.powershell = self.root / "powershell.exe"
-        self.script.write_text("# mock ps1", encoding="utf-8")
-        self.profile.write_text("{}", encoding="utf-8")
-        self.powershell.write_text("mock", encoding="utf-8")
-        self.request = make_request(sample_circuit(), profile_id="an231e04-osc-demo-v1")
-
-    def test_missing_prerequisites_raise_setup_error(self):
-        with self.assertRaises(CompileFailure) as ctx:
-            compile_circuit(
-                self.request,
-                job_root=self.job_root,
-                script=self.root / "missing.ps1",
-                profile_path=self.profile,
-                powershell=self.powershell,
-                expected_build=EXPECTED_BUILD,
-                destination=self.root / "out.ahf",
-                state_dir=self.state_dir,
-            )
-        self.assertEqual(ctx.exception.code, "setup_error")
-
-    def test_success_writes_destination_and_clears_recovery_marker(self):
-        dest = self.root / "published" / "design.ahf"
-
-        def fake_run(cmd, cwd, **kwargs):
-            job_dir = Path(cwd)
-            (job_dir / "result.json").write_text(json.dumps(make_receipt(self.request)), encoding="utf-8")
-            (job_dir / "design.ahf").write_bytes(SAMPLE_AHF_TEXT)
-            return subprocess.CompletedProcess(cmd, 0)
-
-        with (
-            patch("embedded_arena.hardware.analog.compiler.windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"),
-            patch("subprocess.run", side_effect=fake_run),
-        ):
-            compiled = compile_circuit(
-                self.request,
-                job_root=self.job_root,
-                script=self.script,
-                profile_path=self.profile,
-                powershell=self.powershell,
-                expected_build=EXPECTED_BUILD,
-                destination=dest,
-                state_dir=self.state_dir,
-            )
-
-        self.assertEqual(compiled.path, dest)
-        self.assertEqual(dest.read_bytes(), SAMPLE_AHF_TEXT)
-        self.assertFalse((self.state_dir / "recovery-required.json").exists())
-        self.assertEqual(list(self.job_root.iterdir()), [])
-
-    def test_candidate_rejection_clears_recovery_marker(self):
-        def fake_run(cmd, cwd, **kwargs):
-            job_dir = Path(cwd)
-            receipt = make_receipt(
-                self.request,
-                status="rejected",
-                diagnostics=[{"code": "out_of_bounds", "message": "Gain too high", "path": "/modules/1"}],
-            )
-            (job_dir / "result.json").write_text(json.dumps(receipt), encoding="utf-8")
-            return subprocess.CompletedProcess(cmd, 0)
-
-        with (
-            patch("embedded_arena.hardware.analog.compiler.windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"),
-            patch("subprocess.run", side_effect=fake_run),
-        ):
-            with self.assertRaises(CompileFailure) as ctx:
-                compile_circuit(
-                    self.request,
-                    job_root=self.job_root,
-                    script=self.script,
-                    profile_path=self.profile,
-                    powershell=self.powershell,
-                    expected_build=EXPECTED_BUILD,
-                    destination=self.root / "out.ahf",
-                    state_dir=self.state_dir,
-                )
-
-        self.assertTrue(ctx.exception.candidate_error)
-        self.assertFalse((self.state_dir / "recovery-required.json").exists())
-
-    def test_timeout_retains_recovery_marker_and_blocks_next_compile(self):
-        def fake_timeout(cmd, **kwargs):
-            raise subprocess.TimeoutExpired(cmd=cmd, timeout=1.0)
-
-        with (
-            patch("embedded_arena.hardware.analog.compiler.windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"),
-            patch("subprocess.run", side_effect=fake_timeout),
-        ):
-            with self.assertRaises(CompileFailure) as ctx:
-                compile_circuit(
-                    self.request,
-                    job_root=self.job_root,
-                    script=self.script,
-                    profile_path=self.profile,
-                    powershell=self.powershell,
-                    expected_build=EXPECTED_BUILD,
-                    destination=self.root / "out.ahf",
-                    state_dir=self.state_dir,
-                )
-            self.assertEqual(ctx.exception.code, "compiler_timeout")
-            self.assertTrue((self.state_dir / "recovery-required.json").exists())
-
-            with self.assertRaises(CompileFailure) as blocked:
-                compile_circuit(
-                    self.request,
-                    job_root=self.job_root,
-                    script=self.script,
-                    profile_path=self.profile,
-                    powershell=self.powershell,
-                    expected_build=EXPECTED_BUILD,
-                    destination=self.root / "out.ahf",
-                    state_dir=self.state_dir,
-                )
-            self.assertEqual(blocked.exception.code, "recovery_required")
+    assert error.value.code == "setup_error"
 
 
 class _FakeServerStdin:
-    def __init__(self, proc: "_FakeServerProc") -> None:
+    def __init__(self, proc: _FakeServerProc) -> None:
         self._proc = proc
         self.closed = False
 
@@ -302,7 +341,13 @@ class _FakeServerStdin:
 
 
 class _FakeServerProc:
-    def __init__(self, *, export_target: Path, overrides: dict[str, dict] | None = None, hang_op: str | None = None) -> None:
+    def __init__(
+        self,
+        *,
+        export_target: Path,
+        overrides: dict[str, dict] | None = None,
+        hang_op: str | None = None,
+    ) -> None:
         self.export_target = export_target
         self.overrides = overrides or {}
         self.hang_op = hang_op
@@ -386,21 +431,24 @@ class AD2ComWrapperTests(TestCase):
 
         with (
             patch("sys.platform", "linux"),
-            patch.object(AD2ComWrapper, "_to_windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"),
+            patch.object(
+                AD2ComWrapper, "_to_windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"
+            ),
             patch("subprocess.Popen", return_value=fake_proc),
-        ):
-            with AD2ComWrapper(
+            AD2ComWrapper(
                 powershell_bin=str(self.ps_bin),
                 server_script=str(self.server_ps1),
                 rpc_timeout=1.0,
-            ) as ad2:
-                ad2.Create_design()
-                ad2.Create_chip(9)
-                osc = ad2.Add_cam("AnadigmApex\\OscillatorSine", alias="osc")
-                actual_fo = ad2.Set_parameter(osc, "Fo", 100.0)
-                self.assertEqual(actual_fo, 100.0)
-                self.assertTrue(ad2.Connect_wire("osc", "Out", "amp", "In"))
-                exported = ad2.Export_ahf(ahf_out)
+            ) as ad2,
+        ):
+            ad2.Create_design()
+            ad2.Create_chip(9)
+            osc = ad2.Add_cam("AnadigmApex\\OscillatorSine", alias="osc")
+            actual_fo = ad2.Set_parameter(osc, "Fo", 100.0)
+            self.assertEqual(actual_fo, 100.0)
+            ad2.Add_cam("AnadigmApex\\GainInv", alias="amp")
+            self.assertTrue(ad2.Connect_wire("osc", "Out", "amp", "In"))
+            exported = ad2.Export_ahf(ahf_out)
 
         self.assertEqual(exported, ahf_out)
         self.assertEqual(ahf_out.read_bytes(), SAMPLE_AHF_TEXT)
@@ -412,11 +460,13 @@ class AD2ComWrapperTests(TestCase):
                 "Create_chip",
                 "Add_cam",
                 "Set_parameter",
+                "Add_cam",
                 "Connect_wire",
                 "Export_ahf",
                 "Close",
             ],
         )
+        self.assertTrue(fake_proc.stdin.closed)
         self.assertTrue(fake_proc.stdout.closed)
         self.assertTrue(fake_proc.stderr.closed)
 
@@ -429,7 +479,9 @@ class AD2ComWrapperTests(TestCase):
 
         with (
             patch("sys.platform", "linux"),
-            patch.object(AD2ComWrapper, "_to_windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"),
+            patch.object(
+                AD2ComWrapper, "_to_windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"
+            ),
             patch("subprocess.Popen", return_value=coerced_proc),
         ):
             ad2 = AD2ComWrapper(
@@ -445,7 +497,9 @@ class AD2ComWrapperTests(TestCase):
         timeout_proc = _FakeServerProc(export_target=ahf_out, hang_op="Create_design")
         with (
             patch("sys.platform", "linux"),
-            patch.object(AD2ComWrapper, "_to_windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"),
+            patch.object(
+                AD2ComWrapper, "_to_windows_path", side_effect=lambda p: f"C:\\mock\\{p.name}"
+            ),
             patch("subprocess.Popen", return_value=timeout_proc),
         ):
             ad2 = AD2ComWrapper(
