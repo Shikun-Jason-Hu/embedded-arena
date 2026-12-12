@@ -75,8 +75,8 @@ def program_and_capture(
                                 volts_per_div=0.5,
                                 offset=0.0,)
         scope.configure_edge_trigger(1, level=0.5,
-                                    slope="RISING",)
-        seconds_per_div = profile["seconds_per_div"]
+                                    slope="rising",)
+        seconds_per_div = profile["scope"]["seconds_per_div"]
         scope.set_timebase(seconds_per_div)
         with RemotePiKaController(
             host=pi_host,
@@ -86,7 +86,7 @@ def program_and_capture(
             if not status.err_b:
                 raise RuntimeError("Fail to load configuration")
             sleep(1)
-            waveform = scope.read_waveform(1)
+            waveform = scope.read_waveform(1, trigger_timeout=1, max_samples=16384,)
 
         return status, waveform
 
@@ -169,7 +169,7 @@ def check(state: RunState, input: Input) -> CheckResult:
         job_root=Path(os.environ["ANALOG_DEMO_JOB_ROOT"]),
         script=Path(os.environ["ANALOG_DEMO_SCRIPT"]),
         profile_path=Path(input.demo_profile).resolve(),
-        powershell=os.environ["ANALOG_DEMO_PS"],
+        powershell=Path(os.environ["ANALOG_DEMO_PS"]),
         expected_build=profile["ad2"]["build"],
         destination=destination,
     )
