@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import base64
 from collections import Counter, defaultdict
+from contextlib import ExitStack
 import importlib
 import importlib.util
 import json
@@ -1299,6 +1300,12 @@ def resolve_output_dir(args: argparse.Namespace, config_path: Path) -> Path:
     return (REPO_ROOT / "outputs" / experiment_name).resolve()
 
 def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
+    # A presenting check can retain a passing session through summary publication.
+    with ExitStack() as sessions:
+        return _run_experiment(args, sessions)
+
+
+def _run_experiment(args: argparse.Namespace, sessions: ExitStack) -> dict[str, Any]:
     load_dotenv()
     if args.overwrite and args.resume:
         raise ValueError("--overwrite and --resume are mutually exclusive")
@@ -1310,6 +1317,17 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
         config_overrides["task.trials"] = args.trials
     config = load_config(config_path, config_overrides)
     checks = load_checks(config)
+    hold = getattr(args, "hold_on_pass", False)
+    if hold and (not args.stop_on_pass or config.task.trials != 1 or len(config.checks) != 1
+                 or not getattr(checks[config.checks[0].name], "SUPPORTS_HOLD", False)):
+        raise ValueError("--hold-on-pass requires --stop-on-pass, one trial and one supported check")
+    for item in config.checks:
+        preflight = getattr(checks[item.name], "preflight", None)
+        if preflight is not None:
+            preflight(config, item.params)
+    if getattr(args, "check_config", False):
+        print("Configuration and available check preflights passed.")
+        return {}
     llm = build_llm(args.llm, args.reasoning)
     experiment_name = args.output_name or config_path.stem
     output_dir = resolve_output_dir(args, config_path)
@@ -1445,6 +1463,8 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
             results_by_iteration=resumed_results_by_iteration,
         )
 
+        if hold:
+            state.metadata["presentation_stack"] = sessions
         for iteration_index in range(start_iteration_index, config.task.iterations):
             state.iteration_index = iteration_index
             messages = build_iteration_messages(
@@ -1541,6 +1561,9 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
                 )
                 snapshot_sandbox(sandbox.sandbox_path, snapshot_dir)
             _save_trial_checkpoint(output_dir, trial_index, trial_summary)
+            if (getattr(args, "stop_on_pass", False) and config.checks
+                    and all(results[check.name].success for check in config.checks)):
+                break
         summary["trials"].append(trial_summary)
         logger.log("trial_end", trial=trial_index, summary=trial_summary)
         summary["total_time_seconds"] = (
@@ -1602,6 +1625,19 @@ def parse_args() -> argparse.Namespace:
         type=int,
         default=None,
         help="Override task.iterations from the config.",
+    )
+    parser.add_argument(
+        "--check-config", action="store_true",
+        help="Load config and run check preflights without starting a model or trial.",
+    )
+    parser.add_argument(
+        "--hold-on-pass", action="store_true",
+        help="Keep a supported passing hardware session active until Ctrl+C.",
+    )
+    parser.add_argument(
+        "--stop-on-pass",
+        action="store_true",
+        help="End a trial after saving the first iteration where all checks pass.",
     )
     parser.add_argument(
         "--trials",

@@ -47,6 +47,7 @@ class CompileFailure(Exception):
     message: str
     candidate_error: bool = False
     receipt: dict[str, Any] | None = None
+    worker_completed: bool = False
 
     def __str__(self) -> str:
         return f"{self.code}: {self.message}"
@@ -214,6 +215,7 @@ def verify_export(
             message=primary["message"],
             candidate_error=False,
             receipt=receipt,
+            worker_completed=True,
         )
     if status != "ok":
         raise CompileFailure("malformed_receipt", f"Unknown receipt status: {status!r}", receipt=receipt)
@@ -395,6 +397,18 @@ def compile_circuit(
                         check=False,
                     )
                 except subprocess.TimeoutExpired as exc:
+                    # Keep the original marker if the worker did not publish its identity.
+                    with contextlib.suppress(OSError, ValueError, CompileFailure):
+                        raw = _read_bounded_regular_file(
+                            job_dir / "process.json", max_bytes=MAX_RECEIPT_BYTES,
+                            label="process.json", code="malformed_process",
+                        )
+                        process = json.loads(raw)
+                        if (isinstance(process, dict)
+                                and process.get("request_id") == request["request_id"]
+                                and type(process.get("wrapper_pid")) is int):
+                            marker_payload["pid"] = process["wrapper_pid"]
+                            _atomic_write_bytes(recovery_marker, json.dumps(marker_payload).encode())
                     raise CompileFailure(
                         "compiler_timeout",
                         f"AD2 compiler timed out after {timeout_s}s (recovery marker retained)",
@@ -419,12 +433,44 @@ def compile_circuit(
             return CompiledAHF(path=destination, receipt=receipt)
 
         except CompileFailure as exc:
-            # Handled candidate rejection after clean COM closure clears the recovery marker
-            if exc.candidate_error and exc.receipt is not None:
+            # Only a matching, validated worker response after zero exit confirms cleanup.
+            if (exc.candidate_error or exc.worker_completed) and exc.receipt is not None:
                 with contextlib.suppress(OSError):
                     recovery_marker.unlink()
-                cleanup_job = True
+                cleanup_job = exc.candidate_error  # Keep backend error logs for diagnosis.
             raise
         finally:
             if cleanup_job:
                 shutil.rmtree(job_dir, ignore_errors=True)
+
+
+def check_environment() -> None:
+    """Fail before inference if the Windows compiler cannot be used."""
+    for key in ("ANALOG_DEMO_PS", "ANALOG_DEMO_SCRIPT"):
+        if not Path(os.environ[key]).is_file():
+            raise RuntimeError(f"{key} must point to an existing file")
+    root = os.environ["ANALOG_DEMO_JOB_ROOT"]
+    if not root or not Path(root).is_dir():
+        raise RuntimeError("ANALOG_DEMO_JOB_ROOT must point to a directory")
+    if (_default_state_dir() / "recovery-required.json").exists():
+        raise RuntimeError("Compiler recovery is pending")
+
+
+def ad2_processes() -> list[str]:
+    """Identify existing AD2 processes without closing any of them."""
+    reply = subprocess.check_output(
+        [
+            os.environ["ANALOG_DEMO_PS"],
+            "-NoProfile",
+            "-NonInteractive",
+            "-Command",
+            (
+                "@(Get-Process -Name AD0,AD20 -ErrorAction SilentlyContinue) | "
+                'ForEach-Object { "{0} {1} {2}" -f $_.Id,$_.StartTime.ToUniversalTime().Ticks,'
+                "[bool]$_.MainWindowTitle }"
+            ),
+        ],
+        text=True,
+        timeout=10,
+    )
+    return sorted(reply.splitlines())

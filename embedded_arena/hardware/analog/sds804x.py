@@ -40,6 +40,7 @@ class Waveform:
     channel: int
     sample_interval: float
     acquisition_id: str
+    descriptor: bytes = b""
 
     @property
     def sample_count(self) -> int:
@@ -141,10 +142,18 @@ class SDS804XDriver:
     def configure_channel(
         self, channel: int, *, enabled: bool | None = None, coupling: str | None = None,
         volts_per_div: float | None = None, offset: float | None = None,
+        probe_attenuation: float | None = None, impedance_ohm: int | None = None,
     ) -> None:
         """Configure an analog channel. Scale is in volts/division and offset in volts."""
         prefix = f":CHAN{_channel(channel)}"
         commands = []
+        if probe_attenuation is not None:
+            attenuation = float(_number(probe_attenuation, positive=True))
+            commands.append(f"{prefix}:PROB VAL,{attenuation:.6E}")
+        if impedance_ohm is not None:
+            if impedance_ohm != 1_000_000:
+                raise ValueError("SDS804X requires a 1 MOhm input")
+            commands.append(f"{prefix}:IMP ONEMeg")
         if coupling is not None:
             coupling = coupling.upper()
             if coupling not in {"AC", "DC", "GND"}:
@@ -196,12 +205,95 @@ class SDS804XDriver:
             raise SCPIError(f"Invalid {item} measurement: {response!r}")
         return value
 
-    def read_waveform(self, channel: int, *, trigger_timeout: float = 10.0, max_samples: int | None = None) -> Waveform:
+    def verify_settings(self, settings: dict) -> dict[str, str]:
+        """Check channel, timebase and trigger readback including abbreviated SCPI enums."""
+        channel = _channel(settings["channel"])
+        prefix = f"CHAN{channel}"
+        expected = {
+            f"{prefix}:PROB": settings["probe_attenuation"],
+            f"{prefix}:IMP": "ONEM",
+            f"{prefix}:COUP": settings["coupling"],
+            f"{prefix}:SCAL": settings["volts_per_div"],
+            f"{prefix}:OFFS": settings["offset_v"],
+            "TIM:SCAL": settings["seconds_per_div"],
+            "TRIG:TYPE": "EDGE",
+            "TRIG:EDGE:SOUR": f"C{channel}",
+            "TRIG:EDGE:LEV": settings["trigger_level_v"],
+            "TRIG:EDGE:SLOP": {"rising": "RIS", "falling": "FALL", "alternate": "ALT"}[
+                settings["trigger_slope"]
+            ],
+        }
+        with self._lock:
+            actual = {key: self._scpi.query(f":{key}?").strip() for key in expected}
+        for key, value in expected.items():
+            observed = actual[key]
+            if isinstance(value, str):
+                matches = observed.upper().startswith(value)
+            else:
+                matches = math.isclose(float(observed), value, rel_tol=1e-6)
+            if not matches:
+                raise SCPIError(f"{key} returned {observed}, expected {value}")
+        return actual
+
+    def run_continuous(self) -> None:
+        with self._lock:
+            self._scpi.write(":TRIG:MODE AUTO")
+
+    def is_stopped(self) -> bool:
+        with self._lock:
+            return self._scpi.query(":TRIG:STAT?").upper() == "STOP"
+
+    def stopped_measurements(self, channel: int, *, attempts: int, retry_s: float) -> dict:
+        """Poll both scalars on a single stopped acquisition, never rearming the scope."""
+        source = _channel(channel)
+        if not 1 <= attempts <= 100 or not 0 <= retry_s <= 5:
+            raise ValueError("Invalid measurement retry settings")
+
+        def require_stop():
+            if self._scpi.query(":TRIG:STAT?").upper() != "STOP":
+                raise SCPIError("Acquisition resumed during native measurements")
+
+        with self._lock:
+            require_stop()
+            self._scpi.write(f":MEAS:SIMP:SOUR C{source}")
+            for item in ("FREQ", "PKPK"):
+                self._scpi.write(f":MEAS:SIMP:ITEM {item},ON")
+            for attempt in range(1, attempts + 1):
+                require_stop()
+                values = [
+                    self._scpi.query(f":MEAS:SIMP:VAL? {item}").strip() for item in ("FREQ", "PKPK")
+                ]
+                require_stop()
+                if "****" not in values:
+                    try:
+                        frequency, vpp = map(float, values)
+                    except ValueError as exc:
+                        raise SCPIError(f"Invalid measurements {values}") from exc
+                    if not all(math.isfinite(x) and x > 0 for x in (frequency, vpp)):
+                        raise SCPIError(f"Invalid measurements {values}")
+                    return {
+                        "native_frequency_hz": frequency,
+                        "native_vpp": vpp,
+                        "native_attempts": attempt,
+                    }
+                if attempt < attempts:
+                    time.sleep(retry_s)
+        raise SCPIError("Measurements unavailable on stopped record")
+
+    def read_waveform(
+        self, channel: int, *, trigger_timeout: float = 10.0, max_samples: int | None = None
+    ) -> Waveform:
         """Trigger a single acquisition and return one channel's waveform."""
-        return self.read_waveforms((channel,), trigger_timeout=trigger_timeout,max_samples = max_samples)[channel]
+        return self.read_waveforms(
+            (channel,), trigger_timeout=trigger_timeout, max_samples=max_samples
+        )[channel]
 
     def read_waveforms(
-        self, channels: Iterable[int], *, trigger_timeout: float = 10.0,max_samples: int | None = None
+        self,
+        channels: Iterable[int],
+        *,
+        trigger_timeout: float = 10.0,
+        max_samples: int | None = None,
     ) -> dict[int, Waveform]:
         """Trigger once and read enabled channels from the same stopped acquisition."""
         if max_samples is not None:
@@ -249,7 +341,8 @@ class SDS804XDriver:
         self._scpi.write(f":WAV:SOUR C{channel}")
         self._scpi.write(":WAV:STAR 0")
         self._scpi.write(":WAV:INT 1")
-        preamble = _decode_preamble(self._scpi.query_block(":WAV:PRE?", 4096), channel)
+        descriptor = self._scpi.query_block(":WAV:PRE?", 4096)
+        preamble = _decode_preamble(descriptor, channel)
         if max_samples is not None and preamble.count > max_samples:
             raise SCPIError(
                 f"Waveform contains {preamble.count} samples, "
@@ -283,4 +376,4 @@ class SDS804XDriver:
         timestamps = np.arange(preamble.count, dtype=np.float64)
         timestamps *= preamble.sample_interval
         timestamps += preamble.time_origin
-        return Waveform(timestamps, voltage, channel, preamble.sample_interval, capture_id)
+        return Waveform(timestamps, voltage, channel, preamble.sample_interval, capture_id, descriptor)

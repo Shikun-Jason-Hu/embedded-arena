@@ -137,6 +137,8 @@ class RemotePiKaController:
             try:
                 self._process = subprocess.Popen(
                     self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
+                    # Let the controller send "close" before SSH exits on terminal Ctrl+C.
+                    start_new_session=True,
                 )
                 self._exchange(None)
             except BaseException as exc:

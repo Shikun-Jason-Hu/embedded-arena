@@ -127,6 +127,37 @@ embedded-arena run configs/benchmarks/thermal/esp32/contact/hil.yaml \
 
 These require ESP-IDF, the target ESP32-S3, and the MLX90640 bridge described in [Hardware](hardware.md#esp32-s3-thermal-management).
 
+## PiKa FPAA oscillator
+
+Run from a checkout with the project installed, the AD2 worker available through WSL,
+and the [PiKa SSH worker](remote-pika.md) installed on the Pi. Set the
+`ANALOG_DEMO_*` variables in [.env.example](../.env.example) in your local `.env`.
+Use absolute WSL paths for Windows PowerShell, the deployed
+[compiler script](../scripts/windows/compile_an231e04.ps1) and its existing job
+directory. Configure one [scope transport](sds804x.md). Match the physical probe
+to the profile's 1× attenuation and connect CH1 to the specified output.
+
+```bash
+embedded-arena run configs/benchmarks/analog/pika/oscillator/hil.yaml \
+  --llm openai/gpt-5.4 --reasoning low --trials 1 --iterations 5 \
+  --stop-on-pass --snapshot-sandbox --output-dir outputs/fpaa-oscillator-hil
+```
+
+Choose a fresh output directory for each run. Add `--check-config` to validate
+the configuration and **configure and query the scope** without starting the model,
+compiler or Pi. This does not verify the model credentials or an SSH connection.
+The normal run closes the scope and Pi after each candidate. Each iteration saves
+the circuit, AHF, compiler receipt, waveform, descriptor, native readings, timing
+log and scored result. Only waveform measurements determine the score.
+
+For a live presentation, `bash scripts/run_fpaa_demo.sh` adds `--hold-on-pass`,
+captures the terminal log and setup files, and creates a unique run directory.
+The passing session retains the Pi lock and resumes continuous acquisition.
+After the summary is saved, press Ctrl+C to release the board. Running the script
+with `--check-config` performs only the preflight. On WSL the script can temporarily
+grant the plugdev group access to a single attached SDS804X HD. Direct CLI runs
+require the current user to have access already.
+
 ## Required Baselines For New Contributions
 
 For a new benchmark contribution, run at least:

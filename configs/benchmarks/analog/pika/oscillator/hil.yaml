@@ -17,7 +17,7 @@ task:
     Submit your final answer as:
     {"circuit_path": "circuit.json"}
 
-  iterations: 3
+  iterations: 5
   trials: 1
   max_tool_calls: 8
 
