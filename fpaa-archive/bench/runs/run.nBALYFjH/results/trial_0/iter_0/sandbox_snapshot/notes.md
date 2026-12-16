@@ -1,0 +1,1 @@
+Iteration 0: Read original circuit.json. Per task instruction 'First submit the original circuit without changes.' Leaving circuit.json unchanged for this iteration. Original params: frequency_setting=80, gain_setting=1.25. Next iteration, use measurement feedback from harness to tune only these params toward 100 kHz and 2.6 Vpp.

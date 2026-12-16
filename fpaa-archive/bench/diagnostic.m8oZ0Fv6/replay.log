@@ -1,0 +1,39 @@
+Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5
+0 1797321504.8673916 PiKaStatus(cfgflg_b=True, activate=True, err_b=True)
+single0 Stop [81, np.float64(80197.02621083072), np.float64(79999.99906511222), np.float64(3.4770833333333337)] 8.0361E+04 3.477083E+00 Stop
+screen single0 33356 0
+14: op dh pn | hi // GPIO14 = output
+23: ip    pn | hi // GPIO23 = input
+24: ip    pn | hi // GPIO24 = input
+25: ip    pn | hi // GPIO25 = input
+26: op dh pn | hi // GPIO26 = output
+
+screen held0 33356 0
+screen running0 76924 0
+running 8.0105E+04
+late0 Stop [81, np.float64(80196.26113329043), np.float64(79999.99906511222), np.float64(3.4916666666666667)] 8.0201E+04 3.491667E+00 Stop
+screen late0 32883 0
+2 1797321537.2820258 PiKaStatus(cfgflg_b=True, activate=True, err_b=True)
+single2 Stop [102, np.float64(100952.6810051609), np.float64(99999.99883139027), np.float64(2.7385416666666664)] **** 2.738542E+00 Stop
+screen single2 30626 0
+14: op dh pn | hi // GPIO14 = output
+23: ip    pn | hi // GPIO23 = input
+24: ip    pn | hi // GPIO24 = input
+25: ip    pn | hi // GPIO25 = input
+26: op dh pn | hi // GPIO26 = output
+
+screen held2 30626 0
+screen running2 75665 0
+running 1.001E+05
+late2 Stop [101, np.float64(100149.07403505794), np.float64(99999.99883139027), np.float64(2.6552083333333334)] 1.001E+05 2.655208E+00 Stop
+screen late2 29511 0
+14: ip    pn | lo // GPIO14 = input
+23: ip    pn | hi // GPIO23 = input
+24: ip    pn | lo // GPIO24 = input
+25: ip    pn | lo // GPIO25 = input
+26: ip    pn | lo // GPIO26 = input
+
+screen closed 29511 0
+closed stopped Stop 1.001E+05
+screen after 23324 0
+after Auto 2.23312E+03 9.3750E-02

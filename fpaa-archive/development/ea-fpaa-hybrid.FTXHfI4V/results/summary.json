@@ -1,0 +1,23 @@
+{
+  "experiment": "fpaa-hybrid",
+  "config_path": "/home/stlp/project/embedded-arena-fpaa/configs/benchmarks/analog/pika/oscillator/hil.yaml",
+  "config_overrides": {
+    "task.iterations": 2,
+    "task.trials": 1
+  },
+  "llm": "openai/gpt-5.4",
+  "reasoning": null,
+  "started_at": "2026-12-12T19:23:53.614670+00:00",
+  "total_time_seconds": 124.22324976899836,
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  "tool_calls": 0,
+  "trials": [],
+  "last_updated_at": "2026-12-12T19:23:53.790934+00:00",
+  "ended_at": "2026-12-12T19:25:57.837954+00:00",
+  "status": "llm_error",
+  "llm_error": "Traceback (most recent call last):\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/run.py\", line 1458, in run_experiment\n    final_inputs = run_single_iteration(\n                   ^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/run.py\", line 890, in run_single_iteration\n    response = llm.complete(messages, active_tools)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/llms/openai.py\", line 50, in complete\n    return self._complete_responses(messages, tools)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/llms/openai.py\", line 133, in _complete_responses\n    raise_for_response(\"openai\", response)\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/llms/base.py\", line 42, in raise_for_response\n    raise LLMAPIError(provider, response.status_code, json.dumps(payload, default=str))\nllms.base.LLMAPIError: openai API error 429: {\"error\": {\"code\": \"credit_balance_exhausted\", \"message\": \"You have no credits remaining. Add credits to continue using the API at https://platform.openai.com/settings/organization/billing/.\", \"param\": null, \"type\": \"insufficient_quota\"}}\n"
+}

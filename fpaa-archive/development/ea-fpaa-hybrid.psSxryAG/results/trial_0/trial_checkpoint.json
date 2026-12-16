@@ -1,0 +1,55 @@
+{
+  "trial": 0,
+  "iterations": [
+    {
+      "iteration": 0,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 0 submitted unchanged seed as required. circuit.json currently has frequency_setting=80 and gain_setting=1.25. Created notes.md reminding next iteration to use feedback and then modify only allowed numeric params, changing at least one value while preserving topology."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.0,
+          "score_unit": "normalized",
+          "feedback": "HYBRID integration: real AD2 export, mocked Pi, independent USBTMC scope signal. Scores do not measure FPAA behavior.\nFrequency: 1000.0000025247573 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.3052083378812919 V\nTarget Vpp: 2.6 V\nScore: 0.0\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    },
+    {
+      "iteration": 1,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 1 changed circuit.json as required, preserving topology and editing only allowed params: frequency_setting=800, gain_setting=10. notes.md updated with prior seed measurements (1 kHz, 0.305 Vpp) and reminder that independent waveform may ignore edits, so failures may persist."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.0,
+          "score_unit": "normalized",
+          "feedback": "HYBRID integration: real AD2 export, mocked Pi, independent USBTMC scope signal. Scores do not measure FPAA behavior.\nFrequency: 1000.0000025247573 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.3056250045541674 V\nTarget Vpp: 2.6 V\nScore: 0.0\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    }
+  ]
+}

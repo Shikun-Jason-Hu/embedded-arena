@@ -1,0 +1,55 @@
+{
+  "trial": 0,
+  "iterations": [
+    {
+      "iteration": 0,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 0 submitted unchanged seed as required. Seed values in circuit.json: frequency_setting=80, gain_setting=1.25. Created notes.md with same reminder. Next iteration: use measurement feedback, then edit at least one allowed numeric setting and resubmit."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.0,
+          "score_unit": "normalized",
+          "feedback": "HYBRID integration: real AD2 export, mocked Pi, independent USBTMC scope signal. Scores do not measure FPAA behavior.\nFrequency: 1000.0000025247573 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.3054166712177297 V\nTarget Vpp: 2.6 V\nScore: 0.0\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    },
+    {
+      "iteration": 1,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 1 changed circuit.json numerics as required: frequency_setting=800, gain_setting=10; topology unchanged. notes.md updated. If next feedback is still ~1 kHz and ~0.305 Vpp, harness measurement is likely independent/unresponsive, so passing may be impossible via allowed params."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.0,
+          "score_unit": "normalized",
+          "feedback": "HYBRID integration: real AD2 export, mocked Pi, independent USBTMC scope signal. Scores do not measure FPAA behavior.\nFrequency: 1000.0000025247573 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.3066666712363561 V\nTarget Vpp: 2.6 V\nScore: 0.0\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    }
+  ]
+}

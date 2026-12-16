@@ -1,0 +1,1 @@
+{"schema_version":1,"request_id":"94bcd253-ab13-4b04-858d-51670237dc49","circuit_sha256":"2e0e1f34ea378ec7f98119fe62b969f98078e0596983a0668c34aa640275238a","profile_id":"osc-demo-illustrative-v1","build":"ILLUSTRATIVE_BUILD","backend":"ad2-com","status":"error","diagnostics":[{"code":"profile_error","message":"The compiler requires a matching, verified demo profile."}]}

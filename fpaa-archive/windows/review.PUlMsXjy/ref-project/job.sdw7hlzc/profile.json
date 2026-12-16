@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "profile_id": "osc-demo-illustrative-v1",
+  "verified": false,
+  "ad2": {
+    "build": "ILLUSTRATIVE_BUILD",
+    "chip_type": 9,
+    "chip_name": null,
+    "master_clock_hz": null,
+    "clock_bindings": [],
+    "osc": {
+      "library_key": null,
+      "parameter": null,
+      "units": null,
+      "min": null,
+      "max": null,
+      "in_contact": null,
+      "out_contact": null
+    },
+    "amp": {
+      "library_key": null,
+      "parameter": null,
+      "units": null,
+      "min": null,
+      "max": null,
+      "in_contact": null,
+      "out_contact": null
+    },
+    "output": {
+      "cell": null,
+      "input_contact": null,
+      "wiring": null
+    }
+  },
+  "scope": null,
+  "objective": null
+}

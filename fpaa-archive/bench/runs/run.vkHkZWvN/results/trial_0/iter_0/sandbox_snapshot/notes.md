@@ -1,0 +1,1 @@
+Iteration 0: Submitted original circuit unchanged as required. Original params: frequency_setting=80 kHz, gain_setting=1.25 V/V. Need measurement feedback next iteration, then tune only these two params to hit 100 kHz +/-1.5 and 2.6 Vpp +/-0.2.

@@ -1,0 +1,55 @@
+{
+  "analog_demo": {
+    "valid": true,
+    "frequency_hz": 99999.99883139027,
+    "vpp_v": 2.9322916666666665,
+    "frequency_error_hz": 0.0011686097277561203,
+    "vpp_error_v": 0.33229166666666643,
+    "score": 0.8892360994250139,
+    "passed": false,
+    "reason": null,
+    "evidence": "physical",
+    "acquisition_id": "8d5b3534ac974cfcb6abe4a2274a68bc",
+    "scope": {
+      "native_frequency_hz": 100100.0,
+      "native_vpp": 2.932292,
+      "native_attempts": 2,
+      "identity": "Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5",
+      "settings": {
+        "CHAN1:PROB": "1.00E+00",
+        "CHAN1:IMP": "ONEMeg",
+        "CHAN1:COUP": "DC",
+        "CHAN1:SCAL": "5.00E-01",
+        "CHAN1:OFFS": "-1.50E+00",
+        "TIM:SCAL": "1.00E-04",
+        "TRIG:TYPE": "EDGE",
+        "TRIG:EDGE:SOUR": "C1",
+        "TRIG:EDGE:LEV": "1.50E+00",
+        "TRIG:EDGE:SLOP": "RISing"
+      },
+      "probe": 1.0,
+      "acquisition_id": "8d5b3534ac974cfcb6abe4a2274a68bc",
+      "sample_interval": 1.0000000116860974e-07,
+      "count": 10000,
+      "pi_status": {
+        "cfgflg_b": true,
+        "activate": true,
+        "err_b": true
+      },
+      "derived_frequency_hz": 99999.99883139027,
+      "derived_vpp": 2.9322916666666665,
+      "minimum": 0.05312500000000009,
+      "maximum": 2.9854166666666666,
+      "mean": 1.5093792708333333,
+      "outside_headroom": 0.2098
+    }
+  },
+  "checks": {
+    "analog_synthesis.py": {
+      "success": false,
+      "score": 0.8892360994250139,
+      "score_unit": "normalized",
+      "feedback": "Measured candidate: Fo=100 kHz, G=0.9531 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 2.9322916666666665 V\nTarget Vpp: 2.6 V\nScore: 0.8892360994250139\nPassed: False"
+    }
+  }
+}

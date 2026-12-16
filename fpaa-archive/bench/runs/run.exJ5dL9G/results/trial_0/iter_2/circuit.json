@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "modules": [
+    {
+      "id": "osc",
+      "type": "DEMO_OSCILLATOR",
+      "params": {
+        "frequency_setting": 100
+      }
+    },
+    {
+      "id": "amp",
+      "type": "DEMO_AMPLIFIER",
+      "params": {
+        "gain_setting": 0.722
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "osc.out",
+      "to": "amp.in"
+    },
+    {
+      "from": "amp.out",
+      "to": "output.in"
+    }
+  ]
+}

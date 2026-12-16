@@ -1,0 +1,37 @@
+task:
+  name: FPAA Oscillator Debugging
+  instructions: |
+    Modify circuit.json to achieve the following output:
+    - Frequency: 100 kHz (+/- 1.5 kHz)
+    - Peak-to-peak voltage: 2.6 V (+/- 0.2 V)
+
+    First submit the original circuit without changes.
+    Then use measurement feedback to improve the circuit.
+
+    Only modify these parameters:
+    - frequency_setting: 40 to 800 kHz
+    - gain_setting: 0.1 to 10 V/V
+
+    Do not modify the circuit topology.
+
+    Submit your final answer as:
+    {"circuit_path": "circuit.json"}
+
+  iterations: 3
+  trials: 1
+  max_tool_calls: 8
+
+checks:
+  - name: analog_synthesis.py
+    feedback: true
+    params:
+      demo_profile: data/analog/oscillator-demo-profile.json
+
+environment:
+  _base_: empty.yaml
+  permissions:
+    network: false
+  files:
+    - src: data/analog/oscillator-demo-buggy.json
+      dst: circuit.json
+  

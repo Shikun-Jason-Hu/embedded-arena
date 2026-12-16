@@ -1,0 +1,15 @@
+match scripts/run_fpaa_demo.sh
+match configs/benchmarks/analog/pika/oscillator/hil.yaml
+match data/analog/oscillator-demo-profile.json
+match data/analog/oscillator-demo-buggy.json
+match embedded_arena/run.py
+match embedded_arena/checks/analog_synthesis.py
+match embedded_arena/hardware/analog/acquisition.py
+match embedded_arena/hardware/analog/compiler.py
+match embedded_arena/hardware/analog/sds804x.py
+match embedded_arena/hardware/analog/fpaa/remote.py
+/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo
+............................................................. [ 53%]
+.................................... [ 85%]
+.................                                                [100%]
+114 passed, 127 subtests passed in 4.35s

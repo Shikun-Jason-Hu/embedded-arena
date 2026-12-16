@@ -1,0 +1,22 @@
+{
+  "analog_demo": {
+    "valid": true,
+    "frequency_hz": 79999.99906511222,
+    "vpp_v": 3.265625,
+    "frequency_error_hz": 20000.00093488778,
+    "vpp_error_v": 0.6656249999999999,
+    "score": 0.5781249906511223,
+    "passed": false,
+    "reason": null,
+    "evidence": "physical",
+    "acquisition_id": "07d07cc79dc84b459d8539ef56f0fd0a"
+  },
+  "checks": {
+    "analog_synthesis.py": {
+      "success": false,
+      "score": 0.5781249906511223,
+      "score_unit": "normalized",
+      "feedback": "Measured candidate: Fo=80 kHz, G=1.25 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 79999.99906511222 Hz\nTarget frequency: 100000.0 Hz\nVpp: 3.265625 V\nTarget Vpp: 2.6 V\nScore: 0.5781249906511223\nPassed: False"
+    }
+  }
+}

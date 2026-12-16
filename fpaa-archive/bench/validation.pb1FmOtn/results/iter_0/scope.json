@@ -1,0 +1,27 @@
+{
+  "native_frequency_hz": 80115.0,
+  "native_attempts": 1,
+  "derived_frequency_hz": 79999.99906511222,
+  "native_vpp": 3.251042,
+  "derived_vpp": 3.2510416666666666,
+  "probe": 1.0,
+  "minimum": 0.02083333333333326,
+  "maximum": 3.2718749999999996,
+  "mean": 1.5517517708333333,
+  "outside_headroom": 0.4896,
+  "sample_interval": 1.0000000116860974e-07,
+  "count": 10000,
+  "acquisition_id": "ab601cc1461d4a51b6e5180eccba4838",
+  "settings": {
+    "CHAN1:PROB": "1.00E+00",
+    "CHAN1:SCAL": "5.00E-01",
+    "CHAN1:OFFS": "-1.50E+00",
+    "TRIG:EDGE:LEV": "1.50E+00",
+    "TIM:SCAL": "1.00E-04",
+    "CHAN1:COUP": "DC",
+    "CHAN1:IMP": "ONEMeg",
+    "TRIG:EDGE:SLOP": "RISing",
+    "TRIG:EDGE:SOUR": "C1",
+    "TRIG:TYPE": "EDGE"
+  }
+}

@@ -1,0 +1,143 @@
+--- /tmp/camread/original-live.py	2026-12-14 16:22:35.591426571 -0800
++++ /home/stlp/.local/state/embedded-arena/fpaa-live/runs/run.exJ5dL9G/setup/run-live.py	2026-12-14 23:47:13.126094166 -0800
+@@ -2,6 +2,8 @@
+ from dataclasses import asdict
+ from functools import wraps
+ import json
++import struct
++import numpy as np
+ import os
+ from pathlib import Path
+ import subprocess
+@@ -46,11 +48,34 @@
+ assert (objective["target_frequency_hz"], objective["frequency_tolerance_hz"],
+         objective["target_vpp_v"], objective["vpp_tolerance_v"]) == (100000, 1500, 2.6, 0.2)
+ 
++settings = json.loads(profile_path.read_text())["scope"]
++
++def prepare_channel(scope):
++    scope._scpi.write(":CHAN1:PROB VAL,1.00E+00")
++    scope._scpi.write(":CHAN1:IMP ONEMeg")
++
++def verify_scope(scope):
++    expected = {"CHAN1:PROB": 1., "CHAN1:SCAL": .5, "CHAN1:OFFS": -1.5,
++                "TRIG:EDGE:LEV": 1.5, "TIM:SCAL": .0001, "CHAN1:COUP": "DC",
++                "CHAN1:IMP": "ONEM", "TRIG:EDGE:SLOP": "RIS", "TRIG:EDGE:SOUR": "C1",
++                "TRIG:TYPE": "EDGE"}
++    actual = {k: scope._scpi.query(":" + k + "?").strip() for k in expected}
++    for k, v in expected.items():
++        if not (actual[k].upper().startswith(v) if isinstance(v, str) else float(actual[k]) == v):
++            raise RuntimeError(f"Scope readback mismatch {k} {actual[k]} expected {v}")
++    return actual
++
+ with SDS804XDriver(usb_resource=os.environ["ANALOG_DEMO_SCOPE_USB"]) as scope:
+     identity = scope.identify()
+     if "SDS804X" not in identity:
+         raise SystemExit(f"Unexpected scope identity: {identity}")
+     print("Scope:", identity, flush=True)
++    prepare_channel(scope)
++    scope.configure_channel(1, enabled=True, coupling=settings["coupling"],
++                            volts_per_div=settings["volts_per_div"], offset=settings["offset_v"])
++    scope.configure_edge_trigger(1, level=settings["trigger_level_v"], slope=settings["trigger_slope"])
++    scope.set_timebase(settings["seconds_per_div"])
++    print(verify_scope(scope), flush=True)
+ 
+ if sys.argv[1:] == ["--check-config"]:
+     print("OpenAI credential present; compiler paths and profile validated; recovery marker absent.")
+@@ -83,6 +108,7 @@
+     capture_real = module.program_and_capture
+     scope_type = module.SDS804XDriver
+     pi_type = module.RemotePiKaController
++    directory = None
+     stopped = False
+     acquisition_id = None
+ 
+@@ -91,6 +117,9 @@
+         nonlocal stopped
+         if stopped:
+             raise RuntimeError("Stopped after previous hardware or compiler failure.")
++        (directory / "circuit.json").write_text(json.dumps(request["circuit"], indent=2))
++        if directory.name == "iter_0" and request["circuit"] != json.loads((run.REPO_ROOT / "data/analog/oscillator-demo-buggy.json").read_text()):
++            raise RuntimeError("Original circuit required")
+         before = ad2()
+         if len(before) == 1 or any(row.endswith(" True") for row in before):
+             stopped = True
+@@ -110,20 +139,17 @@
+         if before != after:
+             stopped = True
+             raise RuntimeError("AD2 process identities changed. Verify cleanup before retrying.")
++        (directory / "compile-result.json").write_text(json.dumps(compiled.receipt, indent=2))
+         return compiled
+ 
+     class TimedScope(scope_type):
+         def configure_channel(self, channel, **kwargs):
+-            kwargs["volts_per_div"] = 0.1
++            prepare_channel(self)
+             return super().configure_channel(channel, **kwargs)
+ 
+-        def configure_edge_trigger(self, channel, *, level, slope="rising"):
+-            trace("scope_trigger_override", channel=channel, level=0.08, slope=slope)
+-            return super().configure_edge_trigger(channel, level=0.08, slope=slope)
+-
+         def set_timebase(self, seconds_per_div):
+-            trace("scope_timebase_override", seconds_per_div=0.001)
+-            return super().set_timebase(0.001)
++            super().set_timebase(seconds_per_div)
++            trace("scope_verified", identity=identity, settings=verify_scope(self))
+ 
+         def read_waveform(self, channel, *, trigger_timeout, max_samples):
+             nonlocal acquisition_id
+@@ -139,6 +165,29 @@
+             acquisition_id = wave.acquisition_id
+             trace("capture", seconds=perf_counter() - when, acquisition_id=wave.acquisition_id,
+                   sample_count=wave.sample_count, sample_interval=wave.sample_interval)
++            np.savez_compressed(directory / "waveform.npz", time_s=wave.time, voltage_v=wave.voltage)
++            desc = self._scpi.query_block(":WAV:PRE?", 4096)
++            (directory / "wavedesc.bin").write_bytes(desc)
++            probe = struct.unpack_from("<f", desc, 328)[0]
++            native = self.measure(1, "PKPK")
++            v = wave.voltage
++            data = dict(native_vpp=native, derived_vpp=float(np.ptp(v)), probe=probe,
++                        minimum=float(v.min()), maximum=float(v.max()), mean=float(v.mean()),
++                        outside_headroom=float(np.mean((v < settings["safe_min_v"]) |
++                                                        (v > settings["safe_max_v"]))),
++                        sample_interval=wave.sample_interval, count=wave.sample_count,
++                        acquisition_id=acquisition_id, settings=verify_scope(self))
++            (directory / "scope.json").write_text(json.dumps(data, indent=2))
++            trace("scope_metrics", **data)
++            if self._scpi.query(":TRIG:STAT?").upper() != "STOP" or probe != 1 or not np.isfinite(native):
++                raise RuntimeError("Invalid stopped acquisition or attenuation")
++            if not np.isfinite(v).all() or wave.sample_interval > 2e-7 or np.ptp(v) < settings["min_signal_vpp_v"]:
++                raise RuntimeError("Invalid waveform or no signal")
++            if abs(native - np.ptp(v)) > 0.05:
++                raise RuntimeError("Native and waveform Vpp disagree by over 50 mV")
++            # Distinguish clipping inside the supply rails from sustained overvoltage.
++            if np.median(v) < 0 or np.median(v) > 3.3 or np.percentile(v, .1) < -.3 or np.percentile(v, 99.9) > 3.6:
++                raise RuntimeError("Abnormal output voltage")
+             return wave
+ 
+     class ObservedPi(pi_type):
+@@ -149,6 +198,8 @@
+         def load_configuration(self, path):
+             status = super().load_configuration(path)
+             trace("pi_program", status=asdict(status), ahf=str(path))
++            if not (status.cfgflg_b and status.activate and status.err_b):
++                raise RuntimeError(f"PiKa status {status}")
+             return status
+ 
+         def close(self):
+@@ -178,9 +229,13 @@
+ 
+     @wraps(original_check)
+     def check_with_feedback(state, input):
+-        result = original_check(state, input)
++        nonlocal directory
+         directory = (Path(state.metadata["output_dir"]) / f"trial_{state.trial_index}"
+                      / f"iter_{state.iteration_index}")
++        try:
++            result = original_check(state, input)
++        except Exception as exc:
++            raise run.ExperimentSetupError(str(exc)) from exc
+         circuit = json.loads((directory / "circuit.json").read_text())
+         values = {module["id"]: module["params"] for module in circuit["modules"]}
+         settings = (

@@ -1,0 +1,7 @@
+usage: run-live.py [-h] --llm LLM [--reasoning REASONING]
+                   [--output-name OUTPUT_NAME] [--output-dir OUTPUT_DIR]
+                   [--sandbox-path SANDBOX_PATH] [--iterations ITERATIONS]
+                   [--trials TRIALS] [--overwrite] [--resume]
+                   [--snapshot-sandbox]
+                   config [config_overrides ...]
+run-live.py: error: unrecognized arguments: --stop-on-pass

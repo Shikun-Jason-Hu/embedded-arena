@@ -1,0 +1,22 @@
+GPT-5.4  |  Low reasoning  |  1 trial  |  Up to 5 iterations  |  Stop on pass
+Scope: Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5
+{'CHAN1:PROB': '1.00E+00', 'CHAN1:SCAL': '5.00E-01', 'CHAN1:OFFS': '-1.50E+00', 'TRIG:EDGE:LEV': '1.50E+00', 'TIM:SCAL': '1.00E-04', 'CHAN1:COUP': 'DC', 'CHAN1:IMP': 'ONEMeg', 'TRIG:EDGE:SLOP': 'RISing', 'TRIG:EDGE:SOUR': 'C1', 'TRIG:TYPE': 'EDGE'}
+stopped0 Stop 8.0115E+04 3.251042E+00
+
+Iteration 1/2  |  FAIL  |  Score 0.5830
+  Candidate     80 kHz    Gain 1.25 V/V
+  Waveform      80.000 kHz    3.2510 Vpp
+  Scope CH1     80.115 kHz    3.2510 Vpp
+stopped2 Stop 1.001E+05 2.687500E+00
+
+Iteration 2/2  |  PASS  |  Score 0.9708
+  Candidate     100 kHz    Gain 0.8783 V/V
+  Waveform      100.000 kHz    2.6875 Vpp
+  Scope CH1     100.100 kHz    2.6875 Vpp
+continuous Trig'd 1.002E+05 2.868750E+00
+continuous_later Trig'd 1.001E+05 2.643750E+00
+PASS — Physical waveform active.
+Press Ctrl+C to release the FPAA and close the demonstration.
+
+Releasing the FPAA.
+Session cleanup complete

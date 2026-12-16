@@ -1,0 +1,73 @@
+{
+  "experiment": "fpaa-physical-scripted",
+  "config_path": "/home/stlp/project/embedded-arena-fpaa/configs/benchmarks/analog/pika/oscillator/hil.yaml",
+  "config_overrides": {
+    "task.iterations": 2,
+    "task.trials": 1
+  },
+  "llm": "cli/scripted",
+  "reasoning": null,
+  "started_at": "2026-12-15T00:12:44.581465+00:00",
+  "total_time_seconds": 33.537571680994006,
+  "tokens": {
+    "input": 0,
+    "output": 0,
+    "total": 0
+  },
+  "tool_calls": 1,
+  "trials": [
+    {
+      "trial": 0,
+      "iterations": [
+        {
+          "iteration": 0,
+          "inputs": {
+            "analog_synthesis.py": {
+              "circuit_path": "circuit.json",
+              "demo_profile": "data/analog/oscillator-demo-profile.json"
+            }
+          },
+          "notes": null,
+          "checks": {
+            "analog_synthesis.py": {
+              "success": false,
+              "score": 0.30200000202485533,
+              "score_unit": "normalized",
+              "feedback": "Frequency: 80200.00020248553 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.35291667192553483 V\nTarget Vpp: 2.6 V\nScore: 0.30200000202485533\nPassed: False",
+              "feedback_image_paths": []
+            }
+          },
+          "sandbox_files_after_iteration": [
+            ".embedded-arena-sandbox",
+            "circuit.json"
+          ]
+        },
+        {
+          "iteration": 1,
+          "inputs": {
+            "analog_synthesis.py": {
+              "circuit_path": "circuit.json",
+              "demo_profile": "data/analog/oscillator-demo-profile.json"
+            }
+          },
+          "notes": null,
+          "checks": {
+            "analog_synthesis.py": {
+              "success": false,
+              "score": 0.49899999747271795,
+              "score_unit": "normalized",
+              "feedback": "Frequency: 100100.0002527282 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.17229166923401257 V\nTarget Vpp: 2.6 V\nScore: 0.49899999747271795\nPassed: False",
+              "feedback_image_paths": []
+            }
+          },
+          "sandbox_files_after_iteration": [
+            ".embedded-arena-sandbox",
+            "circuit.json"
+          ]
+        }
+      ]
+    }
+  ],
+  "last_updated_at": "2026-12-15T00:13:16.624873+00:00",
+  "ended_at": "2026-12-15T00:13:16.626003+00:00"
+}

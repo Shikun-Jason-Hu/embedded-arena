@@ -1,0 +1,10 @@
+{
+  "checks": {
+    "analog_synthesis.py": {
+      "success": false,
+      "score": 0.0,
+      "score_unit": "error",
+      "feedback": "Traceback (most recent call last):\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/run.py\", line 1172, in run_checks\n    result = module.check(state, check_input)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/checks/analog_synthesis.py\", line 177, in check\n    status, waveform = program_and_capture(\n                       ^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/ea-fpaa-physical.acIcRTQ3/run-scripted.py\", line 107, in guarded_capture\n    return capture_real(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/checks/analog_synthesis.py\", line 89, in program_and_capture\n    waveform = scope.read_waveform(1, trigger_timeout=1, max_samples=16384,)\n               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/ea-fpaa-physical.acIcRTQ3/run-scripted.py\", line 80, in read_waveform\n    wave = super().read_waveform(*args, **kwargs)\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/hardware/analog/sds804x.py\", line 201, in read_waveform\n    return self.read_waveforms((channel,), trigger_timeout=trigger_timeout,max_samples = max_samples)[channel]\n           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/hardware/analog/sds804x.py\", line 222, in read_waveforms\n    self._wait_for_trigger(trigger_timeout)\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/hardware/analog/sds804x.py\", line 245, in _wait_for_trigger\n    raise AcquisitionTimeout(\"Timed out waiting for single acquisition\")\nembedded_arena.hardware.analog.sds804x.AcquisitionTimeout: Timed out waiting for single acquisition\n"
+    }
+  }
+}

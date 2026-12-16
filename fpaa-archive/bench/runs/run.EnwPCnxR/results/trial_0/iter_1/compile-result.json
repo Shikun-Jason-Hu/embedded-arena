@@ -1,0 +1,16 @@
+{
+  "schema_version": 1,
+  "request_id": "f290aa6c-d8fe-4c55-a28e-924679f03eca",
+  "circuit_sha256": "ca0653102ab23c543f85ff11d0f3519673f6868f2a43a8423b9ee6efafb11787",
+  "profile_id": "an231e04-osc-demo-v1",
+  "status": "ok",
+  "backend": "ad2-com",
+  "build": "AnadigmDesigner2 2.8.0.10",
+  "diagnostics": [],
+  "artifact": {
+    "format": "an231e04-primary-ahf",
+    "filename": "design.ahf",
+    "byte_count": 1040,
+    "sha256": "5d8eabf3de641d3b2d76d6c1fdbefd61e0c64f4acc26b6d9f33b5808661f57b5"
+  }
+}

@@ -1,0 +1,20 @@
+FPAA scope Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5  {'CHAN1:PROB': '1.00E+00', 'CHAN1:IMP': 'ONEMeg', 'CHAN1:COUP': 'DC', 'CHAN1:SCAL': '5.00E-01', 'CHAN1:OFFS': '-1.50E+00', 'TIM:SCAL': '1.00E-04', 'TRIG:TYPE': 'EDGE', 'TRIG:EDGE:SOUR': 'C1', 'TRIG:EDGE:LEV': '1.50E+00', 'TRIG:EDGE:SLOP': 'RISing'}
+
+Iteration 1/5  |  FAIL  |  Score 0.5576
+  Measured candidate: Fo=80 kHz, G=1.25 V/V.
+  Waveform   80.000 kHz    3.3271 Vpp
+  Scope CH1  80.382 kHz    3.3271 Vpp
+
+Iteration 2/5  |  FAIL  |  Score 0.8962
+  Measured candidate: Fo=100 kHz, G=0.9768 V/V.
+  Waveform   100.000 kHz    2.9115 Vpp
+  Scope CH1  100.000 kHz    2.9115 Vpp
+
+Iteration 3/5  |  PASS  |  Score 0.9406
+  Measured candidate: Fo=100 kHz, G=0.872 V/V.
+  Waveform   100.000 kHz    2.7781 Vpp
+  Scope CH1  100.200 kHz    2.7781 Vpp
+PASS — Physical waveform active.
+Press Ctrl+C to release the FPAA and close the demonstration.
+
+Releasing the FPAA.

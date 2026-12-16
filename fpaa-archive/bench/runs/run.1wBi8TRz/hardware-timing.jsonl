@@ -1,0 +1,21 @@
+{"stage": "compile", "seconds": 9.38861276100215, "request_id": "6fcae1ed-a73e-42e1-b491-e81f38a13661", "ad2_before": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"], "ad2_after": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"]}
+{"stage": "scope_trigger_override", "channel": 1, "level": 0.08, "slope": "rising"}
+{"stage": "scope_timebase_override", "seconds_per_div": 0.001}
+{"stage": "pi_connected"}
+{"stage": "pi_program", "status": {"cfgflg_b": true, "activate": true, "err_b": true}, "ahf": "/home/stlp/.local/state/embedded-arena/fpaa-live/runs/run.1wBi8TRz/results/trial_0/iter_0/design.ahf"}
+{"stage": "capture", "seconds": 1.274537760997191, "acquisition_id": "28739584ca314eccb76bd7004d1f1a10", "sample_count": 10000, "sample_interval": 9.999999974752427e-07}
+{"stage": "pi_closed"}
+{"stage": "compile", "seconds": 9.071892894004122, "request_id": "3ad30930-1e14-4ffa-a5a8-eca9a26802ab", "ad2_before": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"], "ad2_after": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"]}
+{"stage": "scope_trigger_override", "channel": 1, "level": 0.08, "slope": "rising"}
+{"stage": "scope_timebase_override", "seconds_per_div": 0.001}
+{"stage": "pi_connected"}
+{"stage": "pi_program", "status": {"cfgflg_b": true, "activate": true, "err_b": true}, "ahf": "/home/stlp/.local/state/embedded-arena/fpaa-live/runs/run.1wBi8TRz/results/trial_0/iter_1/design.ahf"}
+{"stage": "capture", "seconds": 1.379835372994421, "acquisition_id": "f7063828b6434f6ca401ed42559c32bc", "sample_count": 10000, "sample_interval": 9.999999974752427e-07}
+{"stage": "pi_closed"}
+{"stage": "compile", "seconds": 11.25650387899077, "request_id": "1d3e45ce-5f1f-4617-83d1-dfe8e3280699", "ad2_before": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"], "ad2_after": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"]}
+{"stage": "scope_trigger_override", "channel": 1, "level": 0.08, "slope": "rising"}
+{"stage": "scope_timebase_override", "seconds_per_div": 0.001}
+{"stage": "pi_connected"}
+{"stage": "pi_program", "status": {"cfgflg_b": true, "activate": true, "err_b": true}, "ahf": "/home/stlp/.local/state/embedded-arena/fpaa-live/runs/run.1wBi8TRz/results/trial_0/iter_2/design.ahf"}
+{"stage": "capture", "seconds": 1.394699470998603, "acquisition_id": "970e74145bc3493cb0512ea556bdb61f", "sample_count": 10000, "sample_interval": 9.999999974752427e-07}
+{"stage": "pi_closed"}

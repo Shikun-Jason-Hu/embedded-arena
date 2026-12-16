@@ -1,0 +1,10 @@
+{
+  "checks": {
+    "analog_synthesis.py": {
+      "success": false,
+      "score": 0.0,
+      "score_unit": "error",
+      "feedback": "Traceback (most recent call last):\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/run.py\", line 1172, in run_checks\n    result = module.check(state, check_input)\n             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/home/stlp/project/embedded-arena-fpaa/embedded_arena/checks/analog_synthesis.py\", line 167, in check\n    compiled = compile_circuit(\n               ^^^^^^^^^^^^^^^^\n  File \"/tmp/ea-fpaa-physical.acIcRTQ3/capture-adjusted.ZlD0MwBy/run-scripted.py\", line 54, in timed_compile\n    raise RuntimeError(\"Stopped after previous hardware or compiler failure.\")\nRuntimeError: Stopped after previous hardware or compiler failure.\n"
+    }
+  }
+}

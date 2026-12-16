@@ -1,0 +1,80 @@
+{
+  "trial": 0,
+  "iterations": [
+    {
+      "iteration": 0,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 0: left circuit.json unchanged as required for initial submission. Original params observed: frequency_setting=80, gain_setting=1.25. Created notes.md. Next iteration: use harness measurement feedback to tune only those two params toward 100 kHz and 2.6 Vpp."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.5576388795400111,
+          "score_unit": "normalized",
+          "feedback": "Measured candidate: Fo=80 kHz, G=1.25 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 79999.99906511222 Hz\nTarget frequency: 100000.0 Hz\nVpp: 3.3270833333333334 V\nTarget Vpp: 2.6 V\nScore: 0.5576388795400111\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    },
+    {
+      "iteration": 1,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 1: changed circuit.json params to frequency_setting=100 and gain_setting=0.9768 based on direct/ratiometric correction from feedback (80 kHz measured at setting 80; 3.3271 Vpp at gain 1.25). notes.md updated with rationale. If still off next iteration, apply frequency ratio 100k/measured and gain ratio 2.6/measured Vpp."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.8961805438694584,
+          "score_unit": "normalized",
+          "feedback": "Measured candidate: Fo=100 kHz, G=0.9768 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 2.911458333333333 V\nTarget Vpp: 2.6 V\nScore: 0.8961805438694584\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    },
+    {
+      "iteration": 2,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Iteration 2 changed circuit.json: kept frequency_setting=100, reduced gain_setting to 0.8720 via ratio correction from 2.91146 Vpp to target 2.6 Vpp. Updated notes.md with math. If still failing next iteration, keep freq at 100 and rescale gain by 2.6/measured Vpp again."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": true,
+          "score": 0.9406249883139028,
+          "score_unit": "normalized",
+          "feedback": "Measured candidate: Fo=100 kHz, G=0.872 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 2.7781249999999997 V\nTarget Vpp: 2.6 V\nScore: 0.9406249883139028\nPassed: True",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    }
+  ]
+}

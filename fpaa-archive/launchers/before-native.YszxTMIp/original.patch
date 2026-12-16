@@ -1,0 +1,78 @@
+diff --git a/data/analog/oscillator-demo-profile.json b/data/analog/oscillator-demo-profile.json
+index 477c6b1..24cb6c9 100644
+--- a/data/analog/oscillator-demo-profile.json
++++ b/data/analog/oscillator-demo-profile.json
+@@ -49,8 +49,8 @@
+     "channel": 1,
+     "coupling": "DC",
+     "volts_per_div": 0.5,
+-    "offset_v": 1.5,
+-    "seconds_per_div": 1e-05,
++    "offset_v": -1.5,
++    "seconds_per_div": 0.0001,
+     "trigger_level_v": 1.5,
+     "trigger_slope": "rising",
+     "io_timeout_s": 5.0,
+diff --git a/embedded_arena/checks/analog_synthesis.py b/embedded_arena/checks/analog_synthesis.py
+index b231910..63740bc 100644
+--- a/embedded_arena/checks/analog_synthesis.py
++++ b/embedded_arena/checks/analog_synthesis.py
+@@ -69,13 +69,12 @@ def program_and_capture(
+         identity = scope.identify()
+         if not identity:
+             raise ValueError("Can't idenifty the scope")
+-        scope.configure_channel(1,
+-                                enabled=True,
+-                                coupling="DC",
+-                                volts_per_div=0.5,
+-                                offset=0.0,)
+-        scope.configure_edge_trigger(1, level=0.5,
+-                                    slope="rising",)
++        settings = profile["scope"]
++        scope.configure_channel(1, enabled=True, coupling=settings["coupling"],
++                                volts_per_div=settings["volts_per_div"],
++                                offset=settings["offset_v"])
++        scope.configure_edge_trigger(1, level=settings["trigger_level_v"],
++                                     slope=settings["trigger_slope"])
+         seconds_per_div = profile["scope"]["seconds_per_div"]
+         scope.set_timebase(seconds_per_div)
+         with RemotePiKaController(
+diff --git a/embedded_arena/hardware/analog/fpaa/remote.py b/embedded_arena/hardware/analog/fpaa/remote.py
+index 59419cb..6047e86 100644
+--- a/embedded_arena/hardware/analog/fpaa/remote.py
++++ b/embedded_arena/hardware/analog/fpaa/remote.py
+@@ -137,6 +137,8 @@ class RemotePiKaController:
+             try:
+                 self._process = subprocess.Popen(
+                     self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
++                    # Let the controller send "close" before SSH exits on terminal Ctrl+C.
++                    start_new_session=True,
+                 )
+                 self._exchange(None)
+             except BaseException as exc:
+diff --git a/embedded_arena/run.py b/embedded_arena/run.py
+index c4b808d..bbac617 100644
+--- a/embedded_arena/run.py
++++ b/embedded_arena/run.py
+@@ -1541,6 +1541,9 @@ def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
+                 )
+                 snapshot_sandbox(sandbox.sandbox_path, snapshot_dir)
+             _save_trial_checkpoint(output_dir, trial_index, trial_summary)
++            if (getattr(args, "stop_on_pass", False) and config.checks
++                    and all(results[check.name].success for check in config.checks)):
++                break
+         summary["trials"].append(trial_summary)
+         logger.log("trial_end", trial=trial_index, summary=trial_summary)
+         summary["total_time_seconds"] = (
+@@ -1603,6 +1606,11 @@ def parse_args() -> argparse.Namespace:
+         default=None,
+         help="Override task.iterations from the config.",
+     )
++    parser.add_argument(
++        "--stop-on-pass",
++        action="store_true",
++        help="End a trial after saving the first iteration where all checks pass.",
++    )
+     parser.add_argument(
+         "--trials",
+         type=int,

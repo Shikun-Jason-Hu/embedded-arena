@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "request_id": "661dc1b9-66a6-498a-a1e7-48b05804104b",
+  "profile_id": "an231e04-osc-demo-v1",
+  "target": "AN231E04",
+  "circuit_sha256": "f1de874267be6bb376a5fd7c8d323f91246846622a69d08a20f8b21e55246bbb",
+  "circuit": {
+    "connections": [
+      {
+        "from": "osc.out",
+        "to": "amp.in"
+      },
+      {
+        "from": "amp.out",
+        "to": "output.in"
+      }
+    ],
+    "modules": [
+      {
+        "id": "osc",
+        "params": {
+          "frequency_setting": 100
+        },
+        "type": "DEMO_OSCILLATOR"
+      },
+      {
+        "id": "amp",
+        "params": {
+          "gain_setting": 0.5
+        },
+        "type": "DEMO_AMPLIFIER"
+      }
+    ],
+    "schema_version": 1
+  }
+}

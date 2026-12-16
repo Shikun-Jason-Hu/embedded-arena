@@ -1,0 +1,14 @@
+{"stage": "compile", "seconds": 12.222922261003987, "request_id": "81f9443f-2ea4-4d49-b461-b1f60750abb0", "ad2_before": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"], "ad2_after": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"]}
+{"stage": "scope_trigger_override", "channel": 1, "level": 0.08, "slope": "rising"}
+{"stage": "scope_timebase_override", "seconds_per_div": 0.001}
+{"stage": "pi_connected"}
+{"stage": "pi_program", "status": {"cfgflg_b": true, "activate": true, "err_b": true}, "ahf": "/tmp/ea-fpaa-physical.acIcRTQ3/capture-primed.qTw1Tm4R/results/trial_0/iter_0/design.ahf"}
+{"stage": "capture", "seconds": 1.211419832005049, "acquisition_id": "6e7e88e8c7244705943212cf433970bb", "sample_count": 10000, "sample_interval": 9.999999974752427e-07}
+{"stage": "pi_closed"}
+{"stage": "compile", "seconds": 12.19863491099386, "request_id": "48bf9475-2dff-4570-a7df-46bc02abea9b", "ad2_before": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"], "ad2_after": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"]}
+{"stage": "scope_trigger_override", "channel": 1, "level": 0.08, "slope": "rising"}
+{"stage": "scope_timebase_override", "seconds_per_div": 0.001}
+{"stage": "pi_connected"}
+{"stage": "pi_program", "status": {"cfgflg_b": true, "activate": true, "err_b": true}, "ahf": "/tmp/ea-fpaa-physical.acIcRTQ3/capture-primed.qTw1Tm4R/results/trial_0/iter_1/design.ahf"}
+{"stage": "capture", "seconds": 1.3904893260041717, "acquisition_id": "5fe901b7a2ca463f9339467de724eb8a", "sample_count": 10000, "sample_interval": 9.999999974752427e-07}
+{"stage": "pi_closed"}

@@ -1,0 +1,62 @@
+Traceback (most recent call last):
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/hardware/analog/usbtmc.py", line 75, in connect
+    self._instrument = manager.open_resource(self._name)
+                       ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa/highlevel.py", line 3302, in open_resource
+    res.open(access_mode, open_timeout)
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa/resources/resource.py", line 290, in open
+    self.session, status = self._resource_manager.open_bare_resource(
+                           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa/highlevel.py", line 3227, in open_bare_resource
+    return self.visalib.open(self.session, resource_name, access_mode, open_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa_py/highlevel.py", line 196, in open
+    sess = cls(session, resource_name, parsed, open_timeout)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa_py/sessions.py", line 329, in __init__
+    self.after_parsing()
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa_py/usb.py", line 99, in after_parsing
+    self.interface = self._intf_cls(
+                     ^^^^^^^^^^^^^^^
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa_py/protocols/usbtmc.py", line 308, in __init__
+    super(USBTMC, self).__init__(vendor, product, serial_number, **kwargs)
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/pyvisa_py/protocols/usbtmc.py", line 203, in __init__
+    raise ValueError("No device found.")
+ValueError: No device found.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/checks/analog_synthesis.py", line 93, in preflight
+    with acquisition.configured_scope(profile["scope"]) as (_, identity, settings):
+  File "/usr/lib/python3.12/contextlib.py", line 137, in __enter__
+    return next(self.gen)
+           ^^^^^^^^^^^^^^
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/hardware/analog/acquisition.py", line 26, in configured_scope
+    with SDS804XDriver(
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/hardware/analog/sds804x.py", line 127, in __enter__
+    self.connect()
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/hardware/analog/sds804x.py", line 119, in connect
+    self._scpi.connect()
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/hardware/analog/usbtmc.py", line 83, in connect
+    raise SCPIError(f"Could not open USBTMC resource {self._name}: {exc}") from exc
+embedded_arena.hardware.analog._scpi.SCPIError: Could not open USBTMC resource USB0::62700::4119::SDS08A0XA07425::0::INSTR: No device found.
+
+The above exception was the direct cause of the following exception:
+
+Traceback (most recent call last):
+  File "/home/stlp/project/embedded-arena-fpaa/.venv/bin/embedded-arena", line 6, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/cli.py", line 14, in main
+    run_module.main()
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/run.py", line 1672, in main
+    run_experiment(parse_args())
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/run.py", line 1305, in run_experiment
+    return _run_experiment(args, sessions)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/run.py", line 1327, in _run_experiment
+    preflight(config, item.params)
+  File "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/embedded_arena/checks/analog_synthesis.py", line 96, in preflight
+    raise ExperimentSetupError(f"FPAA preflight failed: {exc}") from exc
+exceptions.ExperimentSetupError: FPAA preflight failed: Could not open USBTMC resource USB0::62700::4119::SDS08A0XA07425::0::INSTR: No device found.

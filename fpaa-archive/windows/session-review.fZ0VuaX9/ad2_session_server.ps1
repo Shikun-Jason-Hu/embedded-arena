@@ -1,0 +1,172 @@
+$ErrorActionPreference = "Stop"
+$ad2App = $null
+$ad2Doc = $null
+$workspace = $null
+$chip = $null
+$cams = @{}
+
+function Get-ComItems($col) {
+    $out = @()
+    try {
+        foreach ($item in $col) { $out += $item }
+        if ($out.Count -gt 0) { return ,$out }
+    } catch {}
+    $cnt = 0
+    try { $cnt = [int]$col.Count } catch {}
+    for ($i = 0; $i -lt $cnt; $i++) {
+        try { $out += $col.Item($i) } catch {
+            try { $out += $col.Item($i + 1) } catch {}
+        }
+    }
+    return ,$out
+}
+
+function Get-ComItemByName($col, [string]$name) {
+    foreach ($item in (Get-ComItems $col)) {
+        if ([string]$item.Name -eq $name) {
+            return $item
+        }
+    }
+    throw "COM item '$name' not found."
+}
+
+while ($null -ne ($line = [Console]::In.ReadLine())) {
+    if ([string]::IsNullOrWhiteSpace($line)) { continue }
+    $cmd = $line | ConvertFrom-Json
+    $resp = @{ ok = $true; result = $null; error = $null }
+    try {
+        switch ($cmd.op) {
+            "Connect" {
+                $ad2App = New-Object -ComObject AnadigmDesigner2.Application
+                $resp.result = $true
+            }
+            "Create_design" {
+                $ad2App.Document.OpenNew() | Out-Null
+                $ad2Doc = $ad2App.Document
+                $workspace = $ad2App.Workspace
+                $resp.result = $true
+            }
+            "Create_chip" {
+                $chip = $workspace.Chips.Add([int]$cmd.chip_type)
+                $resp.result = $true
+            }
+            "Add_cam" {
+                $c = $chip.Cams.Add([string]$cmd.cam_name)
+                $key = if ($cmd.alias) { [string]$cmd.alias } else { [string]$cmd.cam_name }
+                $cams[$key] = $c
+                $resp.result = $key
+            }
+            "Set_parameter" {
+                $c = $cams[[string]$cmd.cam]
+                $p = Get-ComItemByName $c.Parameters ([string]$cmd.param)
+                $p.Value = [double]$cmd.value
+                $resp.result = [double]$p.Value
+            }
+            "Set_clock" {
+                $clk = Get-ComItemByName $chip.Clocks ([string]$cmd.clock_name)
+                if ($null -ne $cmd.frequency) {
+                    $clk.Frequency = [double]$cmd.frequency
+                }
+                if ($null -ne $cmd.divider) {
+                    $clk.Divider = [int]$cmd.divider
+                }
+                if ($null -ne $cmd.value) {
+                    if ($cmd.value -is [PSCustomObject]) {
+                        foreach ($prop in $cmd.value.PSObject.Properties) {
+                            $clk.($prop.Name) = $prop.Value
+                        }
+                    } else {
+                        $clk.Frequency = [double]$cmd.value
+                    }
+                }
+                $resp.result = @{
+                    name      = [string]$clk.Name
+                    frequency = $clk.Frequency
+                    divider   = $clk.Divider
+                }
+            }
+            "Connect_wire" {
+                $c1 = Get-ComItemByName ($cams[[string]$cmd.src_cam].Contacts) ([string]$cmd.src_contact)
+                $c2 = Get-ComItemByName ($cams[[string]$cmd.dst_cam].Contacts) ([string]$cmd.dst_contact)
+                $c1.ConnectWire($c2) | Out-Null
+                $resp.result = [bool]$c1.IsConnected
+            }
+            "Export_ahf" {
+                $outPath = [string]$cmd.output_path
+                if (Test-Path -LiteralPath $outPath) { Remove-Item -LiteralPath $outPath -Force }
+                $chip.WriteConfigData($outPath, 0)
+                $resp.result = (Test-Path -LiteralPath $outPath)
+            }
+            "List_available_cams" {
+                $items = @()
+                foreach ($lib in (Get-ComItems $ad2App.CamLibraries)) {
+                    $libName = [string]$lib.Name
+                    foreach ($ct in (Get-ComItems $lib.CamTypes)) {
+                        $cName = if ($ct -is [string]) { $ct } else { [string]$ct.Name }
+                        $items += "$libName\$cName"
+                    }
+                }
+                $resp.result = $items
+            }
+            "List_cams" {
+                $items = @()
+                foreach ($item in (Get-ComItems $chip.Cams)) {
+                    $items += [string]$item.Name
+                }
+                $resp.result = $items
+            }
+            "Get_parameters" {
+                $c = $cams[[string]$cmd.cam]
+                $items = @()
+                foreach ($p in (Get-ComItems $c.Parameters)) {
+                    $items += @{ name = [string]$p.Name; value = $p.Value }
+                }
+                $resp.result = $items
+            }
+            "Get_contacts" {
+                $c = $cams[[string]$cmd.cam]
+                $items = @()
+                foreach ($ct in (Get-ComItems $c.Contacts)) {
+                    $items += [string]$ct.Name
+                }
+                $resp.result = $items
+            }
+            "Get_clocks" {
+                $items = @()
+                foreach ($clk in (Get-ComItems $chip.Clocks)) {
+                    $items += @{
+                        name      = [string]$clk.Name
+                        frequency = $clk.Frequency
+                        divider   = $clk.Divider
+                    }
+                }
+                $resp.result = $items
+            }
+            "Close" {
+                $cams.Clear()
+                $chip = $null
+                if ($null -ne $workspace) { try { $workspace.Clear() } catch {}; $workspace = $null }
+                $ad2Doc = $null
+                if ($null -ne $ad2App) {
+                    try { $ad2App.Quit() } catch {}
+                    try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($ad2App) } catch {}
+                    $ad2App = $null
+                }
+                [System.GC]::Collect()
+                [System.GC]::WaitForPendingFinalizers()
+                $resp.result = $true
+                [Console]::Out.WriteLine(($resp | ConvertTo-Json -Compress -Depth 6))
+                [Console]::Out.Flush()
+                break
+            }
+            default {
+                throw "Unknown operation: $($cmd.op)"
+            }
+        }
+    } catch {
+        $resp.ok = $false
+        $resp.error = $_.Exception.Message
+    }
+    [Console]::Out.WriteLine(($resp | ConvertTo-Json -Compress -Depth 6))
+    [Console]::Out.Flush()
+}

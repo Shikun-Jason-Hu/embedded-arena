@@ -1,0 +1,7 @@
+Run artifacts: /home/stlp/.local/state/embedded-arena/fpaa-live/runs/run.exJ5dL9G
+Scope: Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5
+{'CHAN1:PROB': '1.00E+00', 'CHAN1:SCAL': '5.00E-01', 'CHAN1:OFFS': '-1.50E+00', 'TRIG:EDGE:LEV': '1.50E+00', 'TIM:SCAL': '1.00E-04', 'CHAN1:COUP': 'DC', 'CHAN1:IMP': 'ONEMeg', 'TRIG:EDGE:SLOP': 'RISing', 'TRIG:EDGE:SOUR': 'C1', 'TRIG:TYPE': 'EDGE'}
+
+real	1m25.312s
+user	0m3.264s
+sys	0m0.629s

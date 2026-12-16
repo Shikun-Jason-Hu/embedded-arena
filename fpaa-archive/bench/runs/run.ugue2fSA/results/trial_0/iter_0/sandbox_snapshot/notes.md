@@ -1,0 +1,1 @@
+Iteration 0: Submitted original circuit.json unchanged as required before using measurement feedback in later iterations. Need harness feedback on frequency and Vpp, then tune only frequency_setting (40-800 kHz) and gain_setting (0.1-10 V/V).

@@ -1,0 +1,24 @@
+{
+  "native_vpp": 2.95,
+  "derived_vpp": 2.95,
+  "probe": 1.0,
+  "minimum": 0.019791666666666652,
+  "maximum": 2.9697916666666666,
+  "mean": 1.5083767708333333,
+  "outside_headroom": 0.2508,
+  "sample_interval": 1.0000000116860974e-07,
+  "count": 10000,
+  "acquisition_id": "1c326bf0591f43ca960e737d345016b8",
+  "settings": {
+    "CHAN1:PROB": "1.00E+00",
+    "CHAN1:SCAL": "5.00E-01",
+    "CHAN1:OFFS": "-1.50E+00",
+    "TRIG:EDGE:LEV": "1.50E+00",
+    "TIM:SCAL": "1.00E-04",
+    "CHAN1:COUP": "DC",
+    "CHAN1:IMP": "ONEMeg",
+    "TRIG:EDGE:SLOP": "RISing",
+    "TRIG:EDGE:SOUR": "C1",
+    "TRIG:TYPE": "EDGE"
+  }
+}

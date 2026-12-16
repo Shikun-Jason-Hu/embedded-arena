@@ -1,0 +1,33 @@
+{
+  "native_frequency_hz": 80085.0,
+  "native_vpp": 3.461458,
+  "native_attempts": 2,
+  "identity": "Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5",
+  "settings": {
+    "CHAN1:PROB": "1.00E+00",
+    "CHAN1:IMP": "ONEMeg",
+    "CHAN1:COUP": "DC",
+    "CHAN1:SCAL": "5.00E-01",
+    "CHAN1:OFFS": "-1.50E+00",
+    "TIM:SCAL": "1.00E-04",
+    "TRIG:TYPE": "EDGE",
+    "TRIG:EDGE:SOUR": "C1",
+    "TRIG:EDGE:LEV": "1.50E+00",
+    "TRIG:EDGE:SLOP": "RISing"
+  },
+  "probe": 1.0,
+  "acquisition_id": "a20d0a3facb34bc0ad9ee57c274c3040",
+  "sample_interval": 1.0000000116860974e-07,
+  "count": 10000,
+  "pi_status": {
+    "cfgflg_b": true,
+    "activate": true,
+    "err_b": true
+  },
+  "derived_frequency_hz": 79999.99906511222,
+  "derived_vpp": 3.4614583333333337,
+  "minimum": -0.06041666666666656,
+  "maximum": 3.401041666666667,
+  "mean": 1.5509264583333333,
+  "outside_headroom": 0.4885
+}

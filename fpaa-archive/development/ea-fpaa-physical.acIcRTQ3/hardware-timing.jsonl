@@ -1,0 +1,6 @@
+{"stage": "compile", "seconds": 12.746675055997912, "request_id": "374bb64b-8717-4288-8230-83a0864d91dc", "ad2_before": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"], "ad2_after": ["17512 639326225041537516 False", "19532 639325659402962109 False", "21992 639325682842099031 False", "23588 639325659876186674 False", "2404 639326224894813599 False", "24796 639325658731140746 False", "25380 639325833442551558 False", "25564 639325659942055333 False", "2812 639325833577103130 False", "8012 639326300394015544 False"]}
+{"stage": "pi_connected"}
+{"stage": "pi_program", "status": {"cfgflg_b": true, "activate": true, "err_b": true}, "ahf": "/tmp/ea-fpaa-physical.acIcRTQ3/results/trial_0/iter_0/design.ahf"}
+{"stage": "capture_error", "seconds": 1.0200454550067661, "error": "AcquisitionTimeout", "message": "Timed out waiting for single acquisition"}
+{"stage": "pi_closed"}
+{"stage": "program_or_capture_error", "error": "AcquisitionTimeout", "message": "Timed out waiting for single acquisition"}

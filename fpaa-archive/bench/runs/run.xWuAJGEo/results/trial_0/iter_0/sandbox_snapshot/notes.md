@@ -1,0 +1,1 @@
+Iteration 0: Read original circuit.json and intentionally left it unchanged per instruction to submit original circuit first. Original params: frequency_setting=80 kHz, gain_setting=1.25 V/V. Next iteration: use measurement feedback from harness to tune only these two params toward 100 kHz and 2.6 Vpp.

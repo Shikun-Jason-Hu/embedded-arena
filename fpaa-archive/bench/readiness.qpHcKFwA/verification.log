@@ -1,0 +1,7 @@
+run /home/stlp/.local/state/embedded-arena/fpaa-live/runs/run.ugue2fSA/results openai/gpt-5.4 low 1 89.01007391899475 {'input': 19525, 'output': 1557, 'total': 21082}
+iter_0 [{'frequency_setting': 80}, {'gain_setting': 1.25}] AnadigmDesigner2 2.8.0.10 2d600853073a3afacad11d91912dea9fb68a52395d33ddf2ab0ded461e4ef7fc 2d301ae4d6314f918899ce6b6d44ca74 {'cfgflg_b': True, 'activate': True, 'err_b': True}
+FFT 79999.99906511222 crossing 80199.8583413322 Vpp 3.3270833333333334 native 80382.0 3.327083 score 0.5576388795400111 pass False outside_headroom 0.4921
+iter_1 [{'frequency_setting': 100}, {'gain_setting': 0.9768}] AnadigmDesigner2 2.8.0.10 b6a5609cd5df526021bf00e5d1b75b3285386154522e7225be42d406780a5d49 913529449ce74ed0bc85dee3dfba9064 {'cfgflg_b': True, 'activate': True, 'err_b': True}
+FFT 99999.99883139027 crossing 100151.94435959218 Vpp 2.911458333333333 native 100000.0 2.911458 score 0.8961805438694584 pass False outside_headroom 0.2576
+iter_2 [{'frequency_setting': 100}, {'gain_setting': 0.872}] AnadigmDesigner2 2.8.0.10 e6b5eb7c7d6157671522e74106d60803a99a3cbb3bfe540e96be6a6154800382 f315d27073be41aca2e504357facb8fa {'cfgflg_b': True, 'activate': True, 'err_b': True}
+FFT 99999.99883139027 crossing 100148.18830833303 Vpp 2.7781249999999997 native 100200.0 2.778125 score 0.9406249883139028 pass True outside_headroom 0.0005

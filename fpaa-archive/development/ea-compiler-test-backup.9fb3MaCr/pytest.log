@@ -1,0 +1,50 @@
+============================= test session starts ==============================
+platform linux -- Python 3.12.3, pytest-9.2.0, pluggy-1.7.0 -- /home/stlp/project/embedded-arena-fpaa/.venv/bin/python
+rootdir: /home/stlp/project/embedded-arena-fpaa
+configfile: pyproject.toml
+plugins: anyio-4.16.0
+collecting ... collected 25 items
+
+tests/test_analog_demo_compiler.py::test_accepts_valid_receipt_and_ahf PASSED [  4%]
+tests/test_analog_demo_compiler.py::test_request_snapshot_and_digest PASSED [  8%]
+tests/test_analog_demo_compiler.py::test_windows_path_passes_spaces_as_one_argument PASSED [ 12%]
+tests/test_analog_demo_compiler.py::test_rejects_mismatched_receipt[backend-mock-invalid_backend-True] PASSED [ 16%]
+tests/test_analog_demo_compiler.py::test_rejects_mismatched_receipt[request_id-stale-stale_receipt-False] PASSED [ 20%]
+tests/test_analog_demo_compiler.py::test_rejects_mismatched_receipt[circuit_sha256-different-stale_receipt-False] PASSED [ 24%]
+tests/test_analog_demo_compiler.py::test_rejects_mismatched_receipt[build-unknown-build_mismatch-True] PASSED [ 28%]
+tests/test_analog_demo_compiler.py::test_rejects_mismatched_receipt[profile_id-wrong-stale_receipt-False] PASSED [ 32%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[missing-artifact_invalid] PASSED [ 36%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[changed-artifact_mismatch] PASSED [ 40%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[changed_size-artifact_mismatch] PASSED [ 44%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[symlink-artifact_invalid] PASSED [ 48%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[invalid-artifact_invalid] PASSED [ 52%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[spi_limit-artifact_oversize] PASSED [ 56%]
+tests/test_analog_demo_compiler.py::test_rejects_invalid_artifacts[ascii_limit-artifact_invalid] PASSED [ 60%]
+tests/test_analog_demo_compiler.py::test_compile_lifecycle[ok] PASSED    [ 64%]
+tests/test_analog_demo_compiler.py::test_compile_lifecycle[rejected] PASSED [ 68%]
+tests/test_analog_demo_compiler.py::test_compile_lifecycle[error] FAILED [ 72%]
+tests/test_analog_demo_compiler.py::test_compile_lifecycle[timeout] FAILED [ 76%]
+tests/test_analog_demo_compiler.py::test_compile_lifecycle[nonzero] PASSED [ 80%]
+tests/test_analog_demo_compiler.py::test_compile_lifecycle[bad_receipt] PASSED [ 84%]
+tests/test_analog_demo_compiler.py::test_missing_prerequisites_raise_setup_error PASSED [ 88%]
+tests/test_analog_demo_compiler.py::AD2ComWrapperTests::test_full_session_workflow_and_clean_close PASSED [ 92%]
+tests/test_analog_demo_compiler.py::AD2ComWrapperTests::test_missing_server_script_raises_error PASSED [ 96%]
+tests/test_analog_demo_compiler.py::AD2ComWrapperTests::test_rejects_coerced_parameter_and_rpc_timeout PASSED [100%]
+
+=================================== FAILURES ===================================
+E   AssertionError: assert True is ('error' in ('timeout', 'nonzero', 'bad_receipt'))
+     +  where True = exists()
+     +    where exists = PosixPath('/tmp/pytest-of-stlp/pytest-8/test_compile_lifecycle_error_0/state/embedded-arena/analog-demo/recovery-required.json').exists
+/home/stlp/project/embedded-arena-fpaa/tests/test_analog_demo_compiler.py:298: AssertionError: assert True is ('error' in ('timeout', 'nonzero', 'bad_receipt'))
+E   assert None == 42
+     +  where None = <built-in method get of dict object at 0x7ce2d1874080>('pid')
+     +    where <built-in method get of dict object at 0x7ce2d1874080> = {'request_id': '3b6836f8-548e-4612-ba0c-7d253a144dfa', 'job_dir': '/tmp/pytest-of-stlp/pytest-8/test_compile_lifecycle_timeout0/jobs/ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r', 'job_dir_win': 'C:\\ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r', 'started_at_utc': '2026-12-12T00:32:20.566162+00:00'}.get
+     +      where {'request_id': '3b6836f8-548e-4612-ba0c-7d253a144dfa', 'job_dir': '/tmp/pytest-of-stlp/pytest-8/test_compile_lifecycle_timeout0/jobs/ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r', 'job_dir_win': 'C:\\ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r', 'started_at_utc': '2026-12-12T00:32:20.566162+00:00'} = <function loads at 0x7ce2d28459e0>('{\n  "request_id": "3b6836f8-548e-4612-ba0c-7d253a144dfa",\n  "job_dir": "/tmp/pytest-of-stlp/pytest-8/test_compile_lifecycle_timeout0/jobs/ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r",\n  "job_dir_win": "C:\\\\ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r",\n  "started_at_utc": "2026-12-12T00:32:20.566162+00:00"\n}')
+     +        where <function loads at 0x7ce2d28459e0> = json.loads
+     +        and   '{\n  "request_id": "3b6836f8-548e-4612-ba0c-7d253a144dfa",\n  "job_dir": "/tmp/pytest-of-stlp/pytest-8/test_compile_lifecycle_timeout0/jobs/ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r",\n  "job_dir_win": "C:\\\\ad2job_3b6836f8-548e-4612-ba0c-7d253a144dfa_ea1d3x_r",\n  "started_at_utc": "2026-12-12T00:32:20.566162+00:00"\n}' = read_text()
+     +          where read_text = PosixPath('/tmp/pytest-of-stlp/pytest-8/test_compile_lifecycle_timeout0/state/embedded-arena/analog-demo/recovery-required.json').read_text
+/home/stlp/project/embedded-arena-fpaa/tests/test_analog_demo_compiler.py:305: assert None == 42
+=========================== short test summary info ============================
+FAILED tests/test_analog_demo_compiler.py::test_compile_lifecycle[error] - As...
+FAILED tests/test_analog_demo_compiler.py::test_compile_lifecycle[timeout] - ...
+========================= 2 failed, 23 passed in 0.42s =========================

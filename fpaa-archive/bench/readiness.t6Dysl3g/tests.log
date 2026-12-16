@@ -1,0 +1,2371 @@
+Python 3.12.3
+No broken requirements found.
+CONTAINER ID   IMAGE     COMMAND   CREATED   STATUS    PORTS     NAMES
+WARNING: This output is designed for human readability. For machine-readable output, please use --format.
+embedded-arena:sandbox-2d4f13e5d529   6830665c0e4b       1.93GB          427MB        
+compiler-lock-free
+......FFF.......F......................FF........................................................ [ 92%]
+........                                                         [100%]
+=================================== FAILURES ===================================
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='empty') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:159: in assert_invalid_waveform
+    result = self.check.evaluate_waveform(wave, profile=profile)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+embedded_arena/checks/analog_synthesis.py:99: in evaluate_waveform
+    amplitude = float(calculate_peak_to_peak(waveform.voltage))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+embedded_arena/hardware/analog/measurements.py:5: in calculate_peak_to_peak
+    return float(np.max(voltage) -np.min(voltage))
+                 ^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3161: in max
+    return _wrapreduction(a, np.maximum, 'max', axis, None, out,
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = array([], dtype=float64), ufunc = <ufunc 'maximum'>, method = 'max'
+axis = None, dtype = None, out = None
+kwargs = {'keepdims': <no value>, 'initial': <no value>, 'where': <no value>}
+
+    def _wrapreduction(obj, ufunc, method, axis, dtype, out, **kwargs):
+        passkwargs = {k: v for k, v in kwargs.items()
+                      if v is not np._NoValue}
+    
+        if type(obj) is not mu.ndarray:
+            try:
+                reduction = getattr(obj, method)
+            except AttributeError:
+                pass
+            else:
+                # This branch is needed for reductions like any which don't
+                # support a dtype.
+                if dtype is not None:
+                    return reduction(axis=axis, dtype=dtype, out=out, **passkwargs)
+                else:
+                    return reduction(axis=axis, out=out, **passkwargs)
+    
+>       return ufunc.reduce(obj, axis, dtype, out, **passkwargs)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       ValueError: zero-size array to reduction operation maximum which has no identity
+
+.venv/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:83: ValueError
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='one sample') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:159: in assert_invalid_waveform
+    result = self.check.evaluate_waveform(wave, profile=profile)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+embedded_arena/checks/analog_synthesis.py:100: in evaluate_waveform
+    frequency = float(calculate_frequency(waveform.time,waveform.voltage))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+embedded_arena/hardware/analog/measurements.py:29: in calculate_frequency
+    index = np.argmax(magnitude[1:]) + 1
+            ^^^^^^^^^^^^^^^^^^^^^^^^
+.venv/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:1352: in argmax
+    return _wrapfunc(a, 'argmax', axis=axis, out=out, **kwds)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+obj = array([], dtype=float64), method = 'argmax', args = ()
+kwds = {'axis': None, 'out': None}
+
+    def _wrapfunc(obj, method, *args, **kwds):
+        bound = getattr(obj, method, None)
+        if bound is None:
+            return _wrapit(obj, method, *args, **kwds)
+    
+        try:
+>           return bound(*args, **kwds)
+                   ^^^^^^^^^^^^^^^^^^^^
+E           ValueError: attempt to get argmax of an empty sequence
+
+.venv/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:54: ValueError
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='wrong channel') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='mismatched arrays') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='two dimensions') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:159: in assert_invalid_waveform
+    result = self.check.evaluate_waveform(wave, profile=profile)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+embedded_arena/checks/analog_synthesis.py:100: in evaluate_waveform
+    frequency = float(calculate_frequency(waveform.time,waveform.voltage))
+                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+time = array([0.00000000e+00, 1.22070312e-04, 2.44140625e-04, ...,
+       1.24633789e-01, 1.24755859e-01, 1.24877930e-01], shape=(1024,))
+voltage = array([[0.25      , 0.29900857, 0.34754516, ..., 0.10485766, 0.15245484,
+        0.20099143],
+       [0.25      , 0.29900857, 0.34754516, ..., 0.10485766, 0.15245484,
+        0.20099143]], shape=(2, 512))
+
+    def calculate_frequency(
+        time: np.ndarray,
+        voltage: np.ndarray
+    ) -> float:
+        signal = voltage - calculate_offset(voltage)
+        spectrum = np.fft.rfft(signal)
+        magnitude = np.abs(spectrum)
+        dt = np.mean(np.diff(time))
+        frequencies = np.fft.rfftfreq(len(signal), d=dt)
+        index = np.argmax(magnitude[1:]) + 1
+>       frequency = frequencies[index]
+                    ^^^^^^^^^^^^^^^^^^
+E       IndexError: index 9 is out of bounds for axis 0 with size 2
+
+embedded_arena/hardware/analog/measurements.py:30: IndexError
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='NaN voltage') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='infinite time') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='nonincreasing time') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='jittered time') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='inconsistent interval') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_invalid_samples_and_timebase (case='over sample cap') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_invalid_samples_and_timebase>
+
+    def test_evaluate_rejects_invalid_samples_and_timebase(self):
+        wave = sine()
+        jitter = wave.time.copy()
+        jitter[10] += wave.sample_interval / 4
+        cases = {
+            "empty": sine(count=0),
+            "one sample": sine(count=1),
+            "wrong channel": replace(wave, channel=2),
+            "mismatched arrays": replace(wave, voltage=wave.voltage[:-1]),
+            "two dimensions": replace(wave, voltage=wave.voltage.reshape(2, -1)),
+            "NaN voltage": replace(wave, voltage=np.full_like(wave.voltage, np.nan)),
+            "infinite time": replace(wave, time=np.full_like(wave.time, np.inf)),
+            "nonincreasing time": replace(wave, time=wave.time[::-1]),
+            "jittered time": replace(wave, time=jitter),
+            "inconsistent interval": replace(wave, sample_interval=2 * wave.sample_interval),
+            "over sample cap": sine(count=8192),
+        }
+        for name, invalid in cases.items():
+            with self.subTest(case=name):
+>               self.assert_invalid_waveform(invalid, self.profile)
+
+tests/test_analog_demo_check.py:189: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='flat') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='below minimum Vpp') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='high rail') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='low rail') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='frequency outside band') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='too few cycles') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='too few samples per cycle') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ EvaluateWaveformTests.test_evaluate_rejects_outside_calibrated_measurement_limits (case='coarse FFT bins') _
+
+self = <test_analog_demo_check.EvaluateWaveformTests testMethod=test_evaluate_rejects_outside_calibrated_measurement_limits>
+
+    def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
+        cases = (
+            ("flat", sine(vpp=0.0), {}),
+            ("below minimum Vpp", sine(vpp=0.05), {}),
+            ("high rail", replace(sine(), voltage=sine().voltage + 1.1), {}),
+            ("low rail", replace(sine(), voltage=sine().voltage - 1.6), {}),
+            ("frequency outside band", sine(frequency=320), {}),
+            ("too few cycles", sine(), {"min_cycles": 20}),
+            ("too few samples per cycle", sine(), {"min_samples_per_cycle": 65}),
+            ("coarse FFT bins", sine(count=512), {}),
+        )
+        for name, wave, scope_changes in cases:
+            with self.subTest(case=name):
+                profile = {**self.profile, "scope": {**self.profile["scope"], **scope_changes}}
+>               self.assert_invalid_waveform(wave, profile)
+
+tests/test_analog_demo_check.py:205: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_analog_demo_check.py:160: in assert_invalid_waveform
+    self.assertIs(result["valid"], False)
+E   AssertionError: True is not False
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='unverified') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='wrong version') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='empty profile id') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='wrong chip') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='nonfinite clock') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='inverted CAM range') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='missing native contact') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='wrong channel') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='invalid coupling') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='boolean cap') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='nonpositive timeout') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='inverted voltage limits') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='nonfinite target') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='zero frequency tolerance') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='negative Vpp tolerance') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (case='invalid tolerance order') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:253: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (missing='ad2') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+                with self.assertRaises(run.ExperimentSetupError):
+                    self.check.load_profile(path)
+        for missing in ("ad2", "scope", "objective"):
+            with self.subTest(missing=missing):
+                profile = example_profile()
+                del profile[missing]
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:260: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (missing='scope') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+                with self.assertRaises(run.ExperimentSetupError):
+                    self.check.load_profile(path)
+        for missing in ("ad2", "scope", "objective"):
+            with self.subTest(missing=missing):
+                profile = example_profile()
+                del profile[missing]
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:260: AssertionError
+_ LoadProfileTests.test_load_profile_rejects_invalid_physical_profiles (missing='objective') _
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_invalid_physical_profiles>
+
+    def test_load_profile_rejects_invalid_physical_profiles(self):
+        path = self.root / "profile.json"
+        cases = (
+            ("unverified", (), "verified", False),
+            ("wrong version", (), "schema_version", 2),
+            ("empty profile id", (), "profile_id", ""),
+            ("wrong chip", ("ad2",), "chip_type", 8),
+            ("nonfinite clock", ("ad2",), "master_clock_hz", float("inf")),
+            ("inverted CAM range", ("ad2", "osc"), "min", 512),
+            ("missing native contact", ("ad2", "amp"), "in_contact", None),
+            ("wrong channel", ("scope",), "channel", 2),
+            ("invalid coupling", ("scope",), "coupling", "invalid"),
+            ("boolean cap", ("scope",), "max_samples", True),
+            ("nonpositive timeout", ("scope",), "io_timeout_s", 0),
+            ("inverted voltage limits", ("scope",), "safe_min_v", 2),
+            ("nonfinite target", ("objective",), "target_vpp_v", float("nan")),
+            ("zero frequency tolerance", ("objective",), "frequency_tolerance_hz", 0),
+            ("negative Vpp tolerance", ("objective",), "vpp_tolerance_v", -0.1),
+            ("invalid tolerance order", ("objective",), "frequency_zero_error_hz", 16),
+        )
+        for name, sections, key, value in cases:
+            with self.subTest(case=name):
+                profile = example_profile()
+                parent = profile
+                for section in sections:
+                    parent = parent[section]
+                parent[key] = value
+                self.write_json(path, profile)
+                with self.assertRaises(run.ExperimentSetupError):
+                    self.check.load_profile(path)
+        for missing in ("ad2", "scope", "objective"):
+            with self.subTest(missing=missing):
+                profile = example_profile()
+                del profile[missing]
+                self.write_json(path, profile)
+>               with self.assertRaises(run.ExperimentSetupError):
+E               AssertionError: ExperimentSetupError not raised
+
+tests/test_analog_demo_check.py:260: AssertionError
+___ LoadProfileTests.test_load_profile_rejects_malformed_json_as_setup_error ___
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_malformed_json_as_setup_error>
+
+    def test_load_profile_rejects_malformed_json_as_setup_error(self):
+        path = self.root / "profile.json"
+        path.write_text("{", encoding="utf-8")
+        with self.assertRaises(run.ExperimentSetupError):
+>           self.check.load_profile(path)
+
+tests/test_analog_demo_check.py:223: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+embedded_arena/checks/analog_synthesis.py:27: in load_profile
+    return json.load(file)
+           ^^^^^^^^^^^^^^^
+/usr/lib/python3.12/json/__init__.py:293: in load
+    return loads(fp.read(),
+/usr/lib/python3.12/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/json/decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+>           obj, end = self.scan_once(s, idx)
+                       ^^^^^^^^^^^^^^^^^^^^^^
+E           json.decoder.JSONDecodeError: Expecting property name enclosed in double quotes: line 1 column 2 (char 1)
+
+/usr/lib/python3.12/json/decoder.py:353: JSONDecodeError
+____ LoadProfileTests.test_load_profile_rejects_missing_file_as_setup_error ____
+
+self = <test_analog_demo_check.LoadProfileTests testMethod=test_load_profile_rejects_missing_file_as_setup_error>
+
+    def test_load_profile_rejects_missing_file_as_setup_error(self):
+        path = self.root / "profile.json"
+        with self.assertRaises(run.ExperimentSetupError):
+>           self.check.load_profile(path)
+
+tests/test_analog_demo_check.py:217: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+embedded_arena/checks/analog_synthesis.py:26: in load_profile
+    with path.open("r", encoding="utf-8") as file:
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def open(self, mode='r', buffering=-1, encoding=None,
+             errors=None, newline=None):
+        """
+        Open the file pointed by this path and return a file object, as
+        the built-in open() function does.
+        """
+        if "b" not in mode:
+            encoding = io.text_encoding(encoding)
+>       return io.open(self, mode, buffering, encoding, errors, newline)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       FileNotFoundError: [Errno 2] No such file or directory: '/tmp/tmp79to6hz7/profile.json'
+
+/usr/lib/python3.12/pathlib.py:1015: FileNotFoundError
+____ ReadCandidateTests.test_read_candidate_identifies_out_of_range_setting ____
+ValueError: Freqency out of bound
+
+During handling of the above exception, another exception occurred:
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_identifies_out_of_range_setting>
+
+    def test_read_candidate_identifies_out_of_range_setting(self):
+        state, workspace = self.candidate_state()
+        self.write_json(workspace / "circuit.json", example_circuit(frequency=300))
+>       with self.assertRaisesRegex(ValueError, "frequency_setting"):
+E       AssertionError: "frequency_setting" does not match "Freqency out of bound"
+
+tests/test_analog_demo_check.py:334: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_invalid_parameter_values (frequency=128, gain=True) _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_invalid_parameter_values>
+
+    def test_read_candidate_rejects_invalid_parameter_values(self):
+        state, workspace = self.candidate_state()
+        for frequency, gain in (
+            (63, 1.25),
+            (257, 1.25),
+            (128, 0.4),
+            (128, 2.1),
+            (128, True),
+            ("128", 1.25),
+            (float("nan"), 1.25),
+            (128, float("inf")),
+        ):
+            with self.subTest(frequency=frequency, gain=gain):
+                self.write_json(workspace / "circuit.json", example_circuit(frequency, gain))
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:301: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_invalid_parameter_values (frequency='128', gain=1.25) _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_invalid_parameter_values>
+
+    def test_read_candidate_rejects_invalid_parameter_values(self):
+        state, workspace = self.candidate_state()
+        for frequency, gain in (
+            (63, 1.25),
+            (257, 1.25),
+            (128, 0.4),
+            (128, 2.1),
+            (128, True),
+            ("128", 1.25),
+            (float("nan"), 1.25),
+            (128, float("inf")),
+        ):
+            with self.subTest(frequency=frequency, gain=gain):
+                self.write_json(workspace / "circuit.json", example_circuit(frequency, gain))
+                with self.assertRaises(ValueError):
+>                   self.check.read_candidate(state, "circuit.json", self.profile)
+
+tests/test_analog_demo_check.py:302: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def read_candidate(
+        state: RunState,
+        relative_path: str,
+        profile: dict[str, Any],
+    ) -> tuple[bytes, dict[str, Any]]:
+        path, error =  existing_file(state, relative_path)
+        if path is None:
+            raise ValueError(error)
+        raw_byte = path.read_bytes()
+        circuit = json.loads(raw_byte)
+        modules = circuit["modules"]
+        osci = modules [0]
+        amp = modules[1]
+    
+        frequency = osci["params"]["frequency_setting"]
+        gain = amp["params"]["gain_setting"]
+    
+        osc_profile = profile["ad2"]["osc"]
+        amp_profile = profile["ad2"]["amp"]
+    
+>       if not (osc_profile["min"] <= frequency <= osc_profile["max"]):
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       TypeError: '<=' not supported between instances of 'int' and 'str'
+
+embedded_arena/checks/analog_synthesis.py:50: TypeError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='wrong schema') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:328: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='extra field') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:328: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='unsupported CAM type') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:328: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='changed route') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:328: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='missing module') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+                with self.assertRaises(ValueError):
+>                   self.check.read_candidate(state, "circuit.json", self.profile)
+
+tests/test_analog_demo_check.py:329: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def read_candidate(
+        state: RunState,
+        relative_path: str,
+        profile: dict[str, Any],
+    ) -> tuple[bytes, dict[str, Any]]:
+        path, error =  existing_file(state, relative_path)
+        if path is None:
+            raise ValueError(error)
+        raw_byte = path.read_bytes()
+        circuit = json.loads(raw_byte)
+        modules = circuit["modules"]
+        osci = modules [0]
+>       amp = modules[1]
+              ^^^^^^^^^^
+E       IndexError: list index out of range
+
+embedded_arena/checks/analog_synthesis.py:42: IndexError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='extra module') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:328: AssertionError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='missing setting') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+                with self.assertRaises(ValueError):
+>                   self.check.read_candidate(state, "circuit.json", self.profile)
+
+tests/test_analog_demo_check.py:329: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def read_candidate(
+        state: RunState,
+        relative_path: str,
+        profile: dict[str, Any],
+    ) -> tuple[bytes, dict[str, Any]]:
+        path, error =  existing_file(state, relative_path)
+        if path is None:
+            raise ValueError(error)
+        raw_byte = path.read_bytes()
+        circuit = json.loads(raw_byte)
+        modules = circuit["modules"]
+        osci = modules [0]
+        amp = modules[1]
+    
+>       frequency = osci["params"]["frequency_setting"]
+                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       KeyError: 'frequency_setting'
+
+embedded_arena/checks/analog_synthesis.py:44: KeyError
+_ ReadCandidateTests.test_read_candidate_rejects_wrong_document_shape (case='non-object') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_rejects_wrong_document_shape>
+
+    def test_read_candidate_rejects_wrong_document_shape(self):
+        state, workspace = self.candidate_state()
+        wrong_type = example_circuit()
+        wrong_type["modules"][0]["type"] = "OTHER"
+        wrong_route = example_circuit()
+        wrong_route["connections"][0]["to"] = "output.in"
+        missing_setting = example_circuit()
+        missing_setting["modules"][0]["params"].clear()
+        missing_module = example_circuit()
+        missing_module["modules"].pop()
+        extra_module = example_circuit()
+        extra_module["modules"].append({"id": "extra", "type": "OTHER", "params": {}})
+        for name, circuit in (
+            ("wrong schema", {**example_circuit(), "schema_version": 2}),
+            ("extra field", {**example_circuit(), "save_ad2": True}),
+            ("unsupported CAM type", wrong_type),
+            ("changed route", wrong_route),
+            ("missing module", missing_module),
+            ("extra module", extra_module),
+            ("missing setting", missing_setting),
+            ("non-object", []),
+        ):
+            with self.subTest(case=name):
+                self.write_json(workspace / "circuit.json", circuit)
+                with self.assertRaises(ValueError):
+>                   self.check.read_candidate(state, "circuit.json", self.profile)
+
+tests/test_analog_demo_check.py:329: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+    def read_candidate(
+        state: RunState,
+        relative_path: str,
+        profile: dict[str, Any],
+    ) -> tuple[bytes, dict[str, Any]]:
+        path, error =  existing_file(state, relative_path)
+        if path is None:
+            raise ValueError(error)
+        raw_byte = path.read_bytes()
+        circuit = json.loads(raw_byte)
+>       modules = circuit["modules"]
+                  ^^^^^^^^^^^^^^^^^^
+E       TypeError: list indices must be integers or slices, not str
+
+embedded_arena/checks/analog_synthesis.py:40: TypeError
+_ ReadCandidateTests.test_read_candidate_requires_canonical_relative_json_path (path='./circuit.json') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_canonical_relative_json_path>
+
+    def test_read_candidate_requires_canonical_relative_json_path(self):
+        state, workspace = self.candidate_state()
+        for path in (workspace / "circuit.json", workspace / "circuit.txt"):
+            self.write_json(path, example_circuit())
+        (workspace / "sub").mkdir()
+        for path in (
+            "./circuit.json",
+            "sub/../circuit.json",
+            "circuit.txt",
+            str(workspace / "circuit.json"),
+        ):
+>           with self.subTest(path=path), self.assertRaises(ValueError):
+E           AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:367: AssertionError
+_ ReadCandidateTests.test_read_candidate_requires_canonical_relative_json_path (path='sub/../circuit.json') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_canonical_relative_json_path>
+
+    def test_read_candidate_requires_canonical_relative_json_path(self):
+        state, workspace = self.candidate_state()
+        for path in (workspace / "circuit.json", workspace / "circuit.txt"):
+            self.write_json(path, example_circuit())
+        (workspace / "sub").mkdir()
+        for path in (
+            "./circuit.json",
+            "sub/../circuit.json",
+            "circuit.txt",
+            str(workspace / "circuit.json"),
+        ):
+>           with self.subTest(path=path), self.assertRaises(ValueError):
+E           AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:367: AssertionError
+_ ReadCandidateTests.test_read_candidate_requires_canonical_relative_json_path (path='circuit.txt') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_canonical_relative_json_path>
+
+    def test_read_candidate_requires_canonical_relative_json_path(self):
+        state, workspace = self.candidate_state()
+        for path in (workspace / "circuit.json", workspace / "circuit.txt"):
+            self.write_json(path, example_circuit())
+        (workspace / "sub").mkdir()
+        for path in (
+            "./circuit.json",
+            "sub/../circuit.json",
+            "circuit.txt",
+            str(workspace / "circuit.json"),
+        ):
+>           with self.subTest(path=path), self.assertRaises(ValueError):
+E           AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:367: AssertionError
+_ ReadCandidateTests.test_read_candidate_requires_canonical_relative_json_path (path='/tmp/tmpjezpdo25/sandbox/circuit.json') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_canonical_relative_json_path>
+
+    def test_read_candidate_requires_canonical_relative_json_path(self):
+        state, workspace = self.candidate_state()
+        for path in (workspace / "circuit.json", workspace / "circuit.txt"):
+            self.write_json(path, example_circuit())
+        (workspace / "sub").mkdir()
+        for path in (
+            "./circuit.json",
+            "sub/../circuit.json",
+            "circuit.txt",
+            str(workspace / "circuit.json"),
+        ):
+>           with self.subTest(path=path), self.assertRaises(ValueError):
+E           AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:367: AssertionError
+_ ReadCandidateTests.test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source (case='UTF-16') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source>
+
+    def test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source(self):
+        state, workspace = self.candidate_state()
+        source = json.dumps(example_circuit())
+        for name, raw in (
+            ("malformed JSON", b"{"),
+            ("UTF-16", source.encode("utf-16")),
+            (
+                "duplicate key",
+                source.replace(
+                    '"schema_version": 1', '"schema_version": 2, "schema_version": 1'
+                ).encode(),
+            ),
+            ("over 8 KiB", source.encode().ljust(8193)),
+        ):
+            with self.subTest(case=name):
+                (workspace / "circuit.json").write_bytes(raw)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:353: AssertionError
+_ ReadCandidateTests.test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source (case='duplicate key') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source>
+
+    def test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source(self):
+        state, workspace = self.candidate_state()
+        source = json.dumps(example_circuit())
+        for name, raw in (
+            ("malformed JSON", b"{"),
+            ("UTF-16", source.encode("utf-16")),
+            (
+                "duplicate key",
+                source.replace(
+                    '"schema_version": 1', '"schema_version": 2, "schema_version": 1'
+                ).encode(),
+            ),
+            ("over 8 KiB", source.encode().ljust(8193)),
+        ):
+            with self.subTest(case=name):
+                (workspace / "circuit.json").write_bytes(raw)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:353: AssertionError
+_ ReadCandidateTests.test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source (case='over 8 KiB') _
+
+self = <test_analog_demo_check.ReadCandidateTests testMethod=test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source>
+
+    def test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source(self):
+        state, workspace = self.candidate_state()
+        source = json.dumps(example_circuit())
+        for name, raw in (
+            ("malformed JSON", b"{"),
+            ("UTF-16", source.encode("utf-16")),
+            (
+                "duplicate key",
+                source.replace(
+                    '"schema_version": 1', '"schema_version": 2, "schema_version": 1'
+                ).encode(),
+            ),
+            ("over 8 KiB", source.encode().ljust(8193)),
+        ):
+            with self.subTest(case=name):
+                (workspace / "circuit.json").write_bytes(raw)
+>               with self.assertRaises(ValueError):
+E               AssertionError: ValueError not raised
+
+tests/test_analog_demo_check.py:353: AssertionError
+__ SaveEvidenceTests.test_save_evidence_atomically_replaces_existing_summary ___
+
+self = <test_analog_demo_check.SaveEvidenceTests testMethod=test_save_evidence_atomically_replaces_existing_summary>
+
+    def test_save_evidence_atomically_replaces_existing_summary(self):
+        path = self.root / "iter_result.json"
+        previous = '{"checks": {}}'
+        path.write_text(previous, encoding="utf-8")
+        with path.open(encoding="utf-8") as existing_reader:
+            self.check.save_evidence(self.root, record={"stage": "score"})
+>           self.assertEqual(existing_reader.read(), previous)
+E           AssertionError: '{\n  "checks": {},\n  "analog_demo": {\n    "stage": "score"\n  }\n}' != '{"checks": {}}'
+E           - {
+E           -   "checks": {},
+E           ? ^^            ^
+E           + {"checks": {}}
+E           ? ^            ^
+E           -   "analog_demo": {
+E           -     "stage": "score"
+E           -   }
+E           - }
+
+tests/test_analog_demo_check.py:431: AssertionError
+_ SaveEvidenceTests.test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary (existing_summary=False) _
+
+self = <test_analog_demo_check.SaveEvidenceTests testMethod=test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary>
+
+    def test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary(self):
+        for existing_summary in (False, True):
+            with self.subTest(existing_summary=existing_summary):
+                iteration = self.root / str(existing_summary)
+                path = iteration / "iter_result.json"
+                previous = {"checks": {"prior": {"score": 0.5}}}
+                if existing_summary:
+                    iteration.mkdir()
+                    self.write_json(path, previous)
+                with self.assertRaises(ValueError):
+                    self.check.save_evidence(
+                        iteration, record={"measurement": {"score": float("nan")}}
+                    )
+                if existing_summary:
+                    self.assertEqual(json.loads(path.read_text()), previous)
+                else:
+>                   self.assertFalse(path.exists())
+E                   AssertionError: True is not false
+
+tests/test_analog_demo_check.py:463: AssertionError
+_ SaveEvidenceTests.test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary (existing_summary=True) _
+
+self = <test_analog_demo_check.SaveEvidenceTests testMethod=test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary>
+
+    def test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary(self):
+        for existing_summary in (False, True):
+            with self.subTest(existing_summary=existing_summary):
+                iteration = self.root / str(existing_summary)
+                path = iteration / "iter_result.json"
+                previous = {"checks": {"prior": {"score": 0.5}}}
+                if existing_summary:
+                    iteration.mkdir()
+                    self.write_json(path, previous)
+                with self.assertRaises(ValueError):
+                    self.check.save_evidence(
+                        iteration, record={"measurement": {"score": float("nan")}}
+                    )
+                if existing_summary:
+>                   self.assertEqual(json.loads(path.read_text()), previous)
+                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests/test_analog_demo_check.py:461: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/lib/python3.12/json/__init__.py:346: in loads
+    return _default_decoder.decode(s)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^
+/usr/lib/python3.12/json/decoder.py:337: in decode
+    obj, end = self.raw_decode(s, idx=_w(s, 0).end())
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+self = <json.decoder.JSONDecoder object at 0x711e69709580>
+s = '{\n  "checks": {\n    "prior": {\n      "score": 0.5\n    }\n  },\n  "analog_demo": {\n    "measurement": {\n      "score": '
+idx = 0
+
+    def raw_decode(self, s, idx=0):
+        """Decode a JSON document from ``s`` (a ``str`` beginning with
+        a JSON document) and return a 2-tuple of the Python
+        representation and the index in ``s`` where the document ended.
+    
+        This can be used to decode a JSON document from a string that may
+        have extraneous data at the end.
+    
+        """
+        try:
+            obj, end = self.scan_once(s, idx)
+        except StopIteration as err:
+>           raise JSONDecodeError("Expecting value", s, err.value) from None
+E           json.decoder.JSONDecodeError: Expecting value: line 9 column 16 (char 116)
+
+/usr/lib/python3.12/json/decoder.py:355: JSONDecodeError
+________________________ test_compile_lifecycle[error] _________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-stlp/pytest-18/test_compile_lifecycle_error_0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x711e478b8620>
+request_data = {'schema_version': 1, 'request_id': 'c0558f87-50b1-414a-9b02-a8035c467e85', 'profile_id': 'an231e04-osc-demo-v1', 'target': 'AN231E04', ...}
+outcome = 'error'
+
+    @pytest.mark.parametrize(
+        "outcome", ["ok", "rejected", "error", "timeout", "nonzero", "bad_receipt"]
+    )
+    def test_compile_lifecycle(tmp_path, monkeypatch, request_data, outcome):
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+        script = tmp_path / "compiler with spaces.ps1"
+        script.touch()
+        marker = tmp_path / "state/embedded-arena/analog-demo/recovery-required.json"
+        destination = tmp_path / "design.ahf"
+        job_root = tmp_path / "jobs"
+    
+        def native_process(args, **kwargs):
+            job = Path(kwargs["cwd"])
+            assert args == [
+                str(script),
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "C:\\compiler with spaces.ps1",
+                f"C:\\{job.name}",
+                "C:\\profile.json",
+            ]
+            assert kwargs["shell"] is False
+            assert marker.exists()
+            assert json.loads((job / "request.json").read_text()) == request_data
+            assert (job / "profile.json").read_bytes() == profile.read_bytes()
+            if outcome == "timeout":
+                (job / "process.json").write_text(
+                    json.dumps(
+                        {
+                            "wrapper_pid": 42,
+                            "started_at_utc": "2026-12-11T16:00:00Z",
+                            "request_id": request_data["request_id"],
+                        }
+                    )
+                )
+                raise subprocess.TimeoutExpired(args, 60)
+            if outcome == "nonzero":
+                return subprocess.CompletedProcess(args, 1)
+            if outcome != "bad_receipt":
+                write_result(
+                    job,
+                    request_data,
+                    status=outcome,
+                    diagnostics=[
+                        {
+                            "code": "candidate_invalid",
+                            "message": "Invalid route",
+                            "path": "/connections/0",
+                        }
+                    ]
+                    if outcome == "rejected"
+                    else [{"code": "com_or_runtime_error", "message": "COM failure", "path": None}]
+                    if outcome == "error"
+                    else [],
+                )
+            return subprocess.CompletedProcess(args, 0)
+    
+        profile = FIXTURES / "oscillator-demo-profile.json"
+        options = {
+            "job_root": job_root,
+            "script": script,
+            "profile_path": profile,
+            "powershell": script,
+            "expected_build": EXPECTED_BUILD,
+            "destination": destination,
+        }
+        module = "embedded_arena.hardware.analog.compiler"
+        with (
+            patch(module + ".windows_path", side_effect=lambda path: "C:\\" + path.name),
+            patch("subprocess.run", side_effect=native_process) as run,
+        ):
+            if outcome == "ok":
+                compiled = compile_circuit(request_data, **options)
+                assert compiled.path == destination
+                assert destination.read_bytes() == SAMPLE_AHF_TEXT
+                assert compiled.receipt["request_id"] == request_data["request_id"]
+            else:
+                with pytest.raises(CompileFailure) as error:
+                    compile_circuit(request_data, **options)
+                assert error.value.candidate_error is (outcome == "rejected")
+                assert (
+                    error.value.code
+                    == {
+                        "rejected": "candidate_invalid",
+                        "error": "com_or_runtime_error",
+                        "timeout": "compiler_timeout",
+                        "nonzero": "compiler_nonzero_exit",
+                        "bad_receipt": "malformed_receipt",
+                    }[outcome]
+                )
+                if outcome == "rejected":
+                    assert error.value.message == "Invalid route"
+                    assert error.value.receipt["diagnostics"][0]["path"] == "/connections/0"
+                assert not destination.exists()
+            assert run.call_count == 1
+            if outcome == "timeout":
+                assert marker.exists()
+                assert len(list(job_root.iterdir())) == 1
+                assert json.loads(marker.read_text())["request_id"] == request_data["request_id"]
+            if outcome in ("ok", "rejected"):
+                assert list(job_root.iterdir()) == []
+            # A valid error receipt with zero exit indicates normal worker cleanup.
+>           assert marker.exists() is (outcome in ("timeout", "nonzero", "bad_receipt"))
+E           AssertionError: assert True is ('error' in ('timeout', 'nonzero', 'bad_receipt'))
+E            +  where True = exists()
+E            +    where exists = PosixPath('/tmp/pytest-of-stlp/pytest-18/test_compile_lifecycle_error_0/state/embedded-arena/analog-demo/recovery-required.json').exists
+
+tests/test_analog_demo_compiler.py:298: AssertionError
+_______________________ test_compile_lifecycle[timeout] ________________________
+
+tmp_path = PosixPath('/tmp/pytest-of-stlp/pytest-18/test_compile_lifecycle_timeout0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x711e479dea20>
+request_data = {'schema_version': 1, 'request_id': '74f1b1de-8183-4e76-91f5-e44d9b535d14', 'profile_id': 'an231e04-osc-demo-v1', 'target': 'AN231E04', ...}
+outcome = 'timeout'
+
+    @pytest.mark.parametrize(
+        "outcome", ["ok", "rejected", "error", "timeout", "nonzero", "bad_receipt"]
+    )
+    def test_compile_lifecycle(tmp_path, monkeypatch, request_data, outcome):
+        monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
+        script = tmp_path / "compiler with spaces.ps1"
+        script.touch()
+        marker = tmp_path / "state/embedded-arena/analog-demo/recovery-required.json"
+        destination = tmp_path / "design.ahf"
+        job_root = tmp_path / "jobs"
+    
+        def native_process(args, **kwargs):
+            job = Path(kwargs["cwd"])
+            assert args == [
+                str(script),
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy",
+                "Bypass",
+                "-File",
+                "C:\\compiler with spaces.ps1",
+                f"C:\\{job.name}",
+                "C:\\profile.json",
+            ]
+            assert kwargs["shell"] is False
+            assert marker.exists()
+            assert json.loads((job / "request.json").read_text()) == request_data
+            assert (job / "profile.json").read_bytes() == profile.read_bytes()
+            if outcome == "timeout":
+                (job / "process.json").write_text(
+                    json.dumps(
+                        {
+                            "wrapper_pid": 42,
+                            "started_at_utc": "2026-12-11T16:00:00Z",
+                            "request_id": request_data["request_id"],
+                        }
+                    )
+                )
+                raise subprocess.TimeoutExpired(args, 60)
+            if outcome == "nonzero":
+                return subprocess.CompletedProcess(args, 1)
+            if outcome != "bad_receipt":
+                write_result(
+                    job,
+                    request_data,
+                    status=outcome,
+                    diagnostics=[
+                        {
+                            "code": "candidate_invalid",
+                            "message": "Invalid route",
+                            "path": "/connections/0",
+                        }
+                    ]
+                    if outcome == "rejected"
+                    else [{"code": "com_or_runtime_error", "message": "COM failure", "path": None}]
+                    if outcome == "error"
+                    else [],
+                )
+            return subprocess.CompletedProcess(args, 0)
+    
+        profile = FIXTURES / "oscillator-demo-profile.json"
+        options = {
+            "job_root": job_root,
+            "script": script,
+            "profile_path": profile,
+            "powershell": script,
+            "expected_build": EXPECTED_BUILD,
+            "destination": destination,
+        }
+        module = "embedded_arena.hardware.analog.compiler"
+        with (
+            patch(module + ".windows_path", side_effect=lambda path: "C:\\" + path.name),
+            patch("subprocess.run", side_effect=native_process) as run,
+        ):
+            if outcome == "ok":
+                compiled = compile_circuit(request_data, **options)
+                assert compiled.path == destination
+                assert destination.read_bytes() == SAMPLE_AHF_TEXT
+                assert compiled.receipt["request_id"] == request_data["request_id"]
+            else:
+                with pytest.raises(CompileFailure) as error:
+                    compile_circuit(request_data, **options)
+                assert error.value.candidate_error is (outcome == "rejected")
+                assert (
+                    error.value.code
+                    == {
+                        "rejected": "candidate_invalid",
+                        "error": "com_or_runtime_error",
+                        "timeout": "compiler_timeout",
+                        "nonzero": "compiler_nonzero_exit",
+                        "bad_receipt": "malformed_receipt",
+                    }[outcome]
+                )
+                if outcome == "rejected":
+                    assert error.value.message == "Invalid route"
+                    assert error.value.receipt["diagnostics"][0]["path"] == "/connections/0"
+                assert not destination.exists()
+            assert run.call_count == 1
+            if outcome == "timeout":
+                assert marker.exists()
+                assert len(list(job_root.iterdir())) == 1
+                assert json.loads(marker.read_text())["request_id"] == request_data["request_id"]
+            if outcome in ("ok", "rejected"):
+                assert list(job_root.iterdir()) == []
+            # A valid error receipt with zero exit indicates normal worker cleanup.
+            assert marker.exists() is (outcome in ("timeout", "nonzero", "bad_receipt"))
+            if marker.exists():
+                with pytest.raises(CompileFailure) as error:
+                    compile_circuit(request_data, **options)
+                assert error.value.code == "recovery_required"
+            assert run.call_count == 1
+            if outcome == "timeout":
+>               assert json.loads(marker.read_text()).get("pid") == 42
+E               assert None == 42
+E                +  where None = <built-in method get of dict object at 0x711e478a9100>('pid')
+E                +    where <built-in method get of dict object at 0x711e478a9100> = {'request_id': '74f1b1de-8183-4e76-91f5-e44d9b535d14', 'job_dir': '/tmp/pytest-of-stlp/pytest-18/test_compile_lifecycl...win': 'C:\\ad2job_74f1b1de-8183-4e76-91f5-e44d9b535d14_n0y6uzyf', 'started_at_utc': '2026-12-16T17:20:23.742614+00:00'}.get
+E                +      where {'request_id': '74f1b1de-8183-4e76-91f5-e44d9b535d14', 'job_dir': '/tmp/pytest-of-stlp/pytest-18/test_compile_lifecycl...win': 'C:\\ad2job_74f1b1de-8183-4e76-91f5-e44d9b535d14_n0y6uzyf', 'started_at_utc': '2026-12-16T17:20:23.742614+00:00'} = <function loads at 0x711e6971d9e0>('{\n  "request_id": "74f1b1de-8183-4e76-91f5-e44d9b535d14",\n  "job_dir": "/tmp/pytest-of-stlp/pytest-18/test_compile_...:\\\\ad2job_74f1b1de-8183-4e76-91f5-e44d9b535d14_n0y6uzyf",\n  "started_at_utc": "2026-12-16T17:20:23.742614+00:00"\n}')
+E                +        where <function loads at 0x711e6971d9e0> = json.loads
+E                +        and   '{\n  "request_id": "74f1b1de-8183-4e76-91f5-e44d9b535d14",\n  "job_dir": "/tmp/pytest-of-stlp/pytest-18/test_compile_...:\\\\ad2job_74f1b1de-8183-4e76-91f5-e44d9b535d14_n0y6uzyf",\n  "started_at_utc": "2026-12-16T17:20:23.742614+00:00"\n}' = read_text()
+E                +          where read_text = PosixPath('/tmp/pytest-of-stlp/pytest-18/test_compile_lifecycle_timeout0/state/embedded-arena/analog-demo/recovery-required.json').read_text
+
+tests/test_analog_demo_compiler.py:305: AssertionError
+=============================== warnings summary ===============================
+tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+  /home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/numpy/_core/fromnumeric.py:3862: RuntimeWarning: Mean of empty slice
+    return _methods._mean(a, axis=axis, dtype=dtype,
+
+tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+  /home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/numpy/_core/_methods.py:142: RuntimeWarning: invalid value encountered in scalar divide
+    ret = ret.dtype.type(ret / rcount)
+
+tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+  /home/stlp/project/embedded-arena-fpaa/.venv/lib/python3.12/site-packages/numpy/lib/_function_base_impl.py:1541: RuntimeWarning: invalid value encountered in subtract
+    a = op(a[slice1], a[slice2])
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+=========================== short test summary info ============================
+SUBFAILED(case='empty') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='one sample') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='wrong channel') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='mismatched arrays') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='two dimensions') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='NaN voltage') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='infinite time') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='nonincreasing time') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='jittered time') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='inconsistent interval') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='over sample cap') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_invalid_samples_and_timebase
+SUBFAILED(case='flat') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='below minimum Vpp') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='high rail') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='low rail') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='frequency outside band') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='too few cycles') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='too few samples per cycle') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='coarse FFT bins') tests/test_analog_demo_check.py::EvaluateWaveformTests::test_evaluate_rejects_outside_calibrated_measurement_limits
+SUBFAILED(case='unverified') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='wrong version') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='empty profile id') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='wrong chip') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='nonfinite clock') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='inverted CAM range') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='missing native contact') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='wrong channel') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='invalid coupling') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='boolean cap') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='nonpositive timeout') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='inverted voltage limits') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='nonfinite target') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='zero frequency tolerance') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='negative Vpp tolerance') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(case='invalid tolerance order') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(missing='ad2') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(missing='scope') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+SUBFAILED(missing='objective') tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_invalid_physical_profiles
+FAILED tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_malformed_json_as_setup_error
+FAILED tests/test_analog_demo_check.py::LoadProfileTests::test_load_profile_rejects_missing_file_as_setup_error
+FAILED tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_identifies_out_of_range_setting
+SUBFAILED(frequency=128, gain=True) tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_invalid_parameter_values
+SUBFAILED(frequency='128', gain=1.25) tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_invalid_parameter_values
+SUBFAILED(case='wrong schema') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='extra field') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='unsupported CAM type') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='changed route') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='missing module') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='extra module') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='missing setting') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(case='non-object') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_rejects_wrong_document_shape
+SUBFAILED(path='./circuit.json') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_canonical_relative_json_path
+SUBFAILED(path='sub/../circuit.json') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_canonical_relative_json_path
+SUBFAILED(path='circuit.txt') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_canonical_relative_json_path
+SUBFAILED(path='/tmp/tmpjezpdo25/sandbox/circuit.json') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_canonical_relative_json_path
+SUBFAILED(case='UTF-16') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source
+SUBFAILED(case='duplicate key') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source
+SUBFAILED(case='over 8 KiB') tests/test_analog_demo_check.py::ReadCandidateTests::test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source
+FAILED tests/test_analog_demo_check.py::SaveEvidenceTests::test_save_evidence_atomically_replaces_existing_summary
+SUBFAILED(existing_summary=False) tests/test_analog_demo_check.py::SaveEvidenceTests::test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary
+SUBFAILED(existing_summary=True) tests/test_analog_demo_check.py::SaveEvidenceTests::test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary
+FAILED tests/test_analog_demo_compiler.py::test_compile_lifecycle[error] - As...
+FAILED tests/test_analog_demo_compiler.py::test_compile_lifecycle[timeout] - ...
+63 failed, 99 passed, 3 warnings, 70 subtests passed in 4.68s

@@ -1,0 +1,76 @@
+{
+  "schema_version": 1,
+  "profile_id": "an231e04-osc-demo-v1",
+  "verified": true,
+  "ad2": {
+    "build": "AnadigmDesigner2 2.8.0.10",
+    "chip_type": 9,
+    "chip_name": "AN231E04",
+    "master_clock_hz": 16000000,
+    "clock_bindings": [
+      {
+        "cam_id": "osc",
+        "cam_clock": "Clock A",
+        "chip_clock": "Clock 0"
+      },
+      {
+        "cam_id": "amp",
+        "cam_clock": "Clock A",
+        "chip_clock": "Clock 0"
+      }
+    ],
+    "osc": {
+      "library_key": "AnadigmApex\\OscillatorSine",
+      "parameter": "Fo",
+      "units": "kHz",
+      "min": 40.0,
+      "max": 800.0,
+      "in_contact": null,
+      "out_contact": "Out"
+    },
+    "amp": {
+      "library_key": "AnadigmApex\\GainInv",
+      "parameter": "G",
+      "units": "V/V",
+      "min": 0.1,
+      "max": 10.0,
+      "in_contact": "In",
+      "out_contact": "Out"
+    },
+    "output": {
+      "cell": "IOCell1",
+      "input_contact": "In",
+      "wiring": "AN231E04 IOCell1 (Bypass Output, J10 FPAA0_O1P_TP) -> SDS804X CH1 / ESP32-S3 GPIO4 (1k series resistor, shared GND on Pi Pin 39)"
+    },
+    "daisy_chain_chips": 4
+  },
+  "scope": {
+    "idn_model": "SDS804X",
+    "channel": 1,
+    "coupling": "DC",
+    "volts_per_div": 0.5,
+    "offset_v": -1.5,
+    "seconds_per_div": 0.0001,
+    "trigger_level_v": 1.5,
+    "trigger_slope": "rising",
+    "io_timeout_s": 5.0,
+    "trigger_timeout_s": 1.0,
+    "settle_s": 0.1,
+    "max_samples": 16384,
+    "min_cycles": 10,
+    "min_samples_per_cycle": 10,
+    "min_signal_vpp_v": 0.25,
+    "safe_min_v": 0.15,
+    "safe_max_v": 2.85,
+    "frequency_min_hz": 40000.0,
+    "frequency_max_hz": 800000.0
+  },
+  "objective": {
+    "target_frequency_hz": 100000.0,
+    "target_vpp_v": 2.6,
+    "frequency_tolerance_hz": 1500.0,
+    "vpp_tolerance_v": 0.2,
+    "frequency_zero_error_hz": 50000.0,
+    "vpp_zero_error_v": 1.5
+  }
+}

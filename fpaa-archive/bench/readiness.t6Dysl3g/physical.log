@@ -1,0 +1,8 @@
+hardware only baseline {'analog_synthesis.py': {'circuit_path': 'circuit.json', 'demo_profile': 'data/analog/oscillator-demo-profile.json'}}
+
+Iteration 1/5  |  FAIL  |  Score 0.5299
+  Measured candidate: Fo=80 kHz, G=1.25 V/V.
+  Waveform   80.000 kHz    3.4104 Vpp
+  Scope CH1  80.121 kHz    3.4104 Vpp
+{'analog_synthesis.py': {'success': False, 'score': 0.5298611017622334, 'score_unit': 'normalized', 'feedback': 'Measured candidate: Fo=80 kHz, G=1.25 V/V.\nPass bands: 98.5–101.5 kHz and 2.4–2.8 Vpp.\nFrequency: 79999.99906511222 Hz\nTarget frequency: 100000.0 Hz\nVpp: 3.4104166666666664 V\nTarget Vpp: 2.6 V\nScore: 0.5298611017622334\nPassed: False', 'feedback_image_paths': []}}
+feedback verified locally

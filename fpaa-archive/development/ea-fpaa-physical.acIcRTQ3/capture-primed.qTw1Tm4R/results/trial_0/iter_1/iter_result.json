@@ -1,0 +1,20 @@
+{
+  "analog_demo": {
+    "valid": true,
+    "frequency_hz": 100100.0002527282,
+    "vpp_v": 0.17229166923401257,
+    "frequency_error_hz": 100.00025272820494,
+    "vpp_error_v": 2.4277083307659875,
+    "score": 0.49899999747271795,
+    "passed": false,
+    "reason": null
+  },
+  "checks": {
+    "analog_synthesis.py": {
+      "success": false,
+      "score": 0.49899999747271795,
+      "score_unit": "normalized",
+      "feedback": "Frequency: 100100.0002527282 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.17229166923401257 V\nTarget Vpp: 2.6 V\nScore: 0.49899999747271795\nPassed: False"
+    }
+  }
+}

@@ -1,0 +1,7 @@
+14: op dh pn | hi // GPIO14 = output
+23: ip    pn | hi // GPIO23 = input
+24: ip    pn | hi // GPIO24 = input
+25: ip    pn | hi // GPIO25 = input
+26: op dh pn | hi // GPIO26 = output
+HELD
+python           2942 FLOCK      WRITE 0     0   0 /run/lock/analogarena-pika.lock

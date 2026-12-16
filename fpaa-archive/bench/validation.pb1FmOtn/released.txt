@@ -1,0 +1,6 @@
+14: ip    pn | lo // GPIO14 = input
+23: ip    pn | hi // GPIO23 = input
+24: ip    pn | lo // GPIO24 = input
+25: ip    pn | lo // GPIO25 = input
+26: ip    pn | lo // GPIO26 = input
+FREE

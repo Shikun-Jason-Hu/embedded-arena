@@ -1,0 +1,102 @@
+{
+  "experiment": "fpaa-physical-openai",
+  "config_path": "/home/stlp/.local/state/embedded-arena/fpaa-live/readiness.t6Dysl3g/demo/configs/benchmarks/analog/pika/oscillator/hil.yaml",
+  "config_overrides": {
+    "task.iterations": 5,
+    "task.trials": 1
+  },
+  "llm": "openai/gpt-5.4",
+  "reasoning": "low",
+  "started_at": "2026-12-16T17:56:28.569000+00:00",
+  "total_time_seconds": 158.7844711370126,
+  "tokens": {
+    "input": 20875,
+    "output": 1585,
+    "total": 22460
+  },
+  "tool_calls": 10,
+  "trials": [
+    {
+      "trial": 0,
+      "iterations": [
+        {
+          "iteration": 0,
+          "inputs": {
+            "analog_synthesis.py": {
+              "circuit_path": "circuit.json",
+              "demo_profile": "data/analog/oscillator-demo-profile.json"
+            },
+            "_notes": "Iteration 0: left circuit.json unchanged as required for first submission. Original params are frequency_setting=80 and gain_setting=1.25. notes.md records this. Next iteration should use measurement feedback to tune only those params."
+          },
+          "notes": null,
+          "checks": {
+            "analog_synthesis.py": {
+              "success": false,
+              "score": 0.5600694350955666,
+              "score_unit": "normalized",
+              "feedback": "Measured candidate: Fo=80 kHz, G=1.25 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 79999.99906511222 Hz\nTarget frequency: 100000.0 Hz\nVpp: 3.319791666666667 V\nTarget Vpp: 2.6 V\nScore: 0.5600694350955666\nPassed: False",
+              "feedback_image_paths": []
+            }
+          },
+          "sandbox_files_after_iteration": [
+            ".embedded-arena-sandbox",
+            "circuit.json",
+            "notes.md"
+          ]
+        },
+        {
+          "iteration": 1,
+          "inputs": {
+            "analog_synthesis.py": {
+              "circuit_path": "circuit.json",
+              "demo_profile": "data/analog/oscillator-demo-profile.json"
+            },
+            "_notes": "Iteration 1 changed circuit.json to frequency_setting=100 and gain_setting=0.98 based on linear scaling from prior feedback. notes.md updated with rationale. If needed next iteration, refine gain using target/measured Vpp ratio and keep frequency near 100."
+          },
+          "notes": null,
+          "checks": {
+            "analog_synthesis.py": {
+              "success": false,
+              "score": 0.8749999883139028,
+              "score_unit": "normalized",
+              "feedback": "Measured candidate: Fo=100 kHz, G=0.98 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 2.975 V\nTarget Vpp: 2.6 V\nScore: 0.8749999883139028\nPassed: False",
+              "feedback_image_paths": []
+            }
+          },
+          "sandbox_files_after_iteration": [
+            ".embedded-arena-sandbox",
+            "circuit.json",
+            "notes.md"
+          ]
+        },
+        {
+          "iteration": 2,
+          "inputs": {
+            "analog_synthesis.py": {
+              "circuit_path": "circuit.json",
+              "demo_profile": "data/analog/oscillator-demo-profile.json"
+            },
+            "_notes": "Iteration 2 set frequency_setting=100 and gain_setting=0.8565 using linear correction from measured 2.975 Vpp at gain 0.98. notes.md updated. If still off, keep frequency at 100 and rescale gain by 2.6/measured_vpp."
+          },
+          "notes": null,
+          "checks": {
+            "analog_synthesis.py": {
+              "success": true,
+              "score": 0.957986099425014,
+              "score_unit": "normalized",
+              "feedback": "Measured candidate: Fo=100 kHz, G=0.8565 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 2.7260416666666663 V\nTarget Vpp: 2.6 V\nScore: 0.957986099425014\nPassed: True",
+              "feedback_image_paths": []
+            }
+          },
+          "sandbox_files_after_iteration": [
+            ".embedded-arena-sandbox",
+            "circuit.json",
+            "notes.md"
+          ]
+        }
+      ]
+    }
+  ],
+  "last_updated_at": "2026-12-16T17:59:01.883396+00:00",
+  "ended_at": "2026-12-16T17:59:01.887147+00:00"
+}

@@ -1,0 +1,73 @@
+compiler-lock-free
+configs/benchmarks/analog/pika/oscillator/hil.yaml matches passing run
+data/analog/oscillator-demo-profile.json matches passing run
+data/analog/oscillator-demo-buggy.json matches passing run
+{
+  "schema_version": 1,
+  "modules": [
+    {
+      "id": "osc",
+      "type": "DEMO_OSCILLATOR",
+      "params": {
+        "frequency_setting": 80
+      }
+    },
+    {
+      "id": "amp",
+      "type": "DEMO_AMPLIFIER",
+      "params": {
+        "gain_setting": 1.25
+      }
+    }
+  ],
+  "connections": [
+    {
+      "from": "osc.out",
+      "to": "amp.in"
+    },
+    {
+      "from": "amp.out",
+      "to": "output.in"
+    }
+  ]
+}
+    "idn_model": "SDS804X",
+    "channel": 1,
+    "coupling": "DC",
+    "probe_attenuation": 1,
+    "impedance_ohm": 1000000,
+    "continuous_acquisition_s": 5.0,
+    "native_attempts": 16,
+    "native_retry_s": 0.2,
+    "max_vpp_difference_v": 0.05,
+    "max_sample_interval_s": 2e-7,
+    "voltage_guard_v": [-0.3, 3.6],
+    "supply_v": 3.3,
+    "volts_per_div": 0.5,
+    "offset_v": -1.5,
+    "seconds_per_div": 0.0001,
+    "trigger_level_v": 1.5,
+    "trigger_slope": "rising",
+    "io_timeout_s": 5.0,
+    "trigger_timeout_s": 5.0,
+    "settle_s": 1.0,
+    "max_samples": 16384,
+    "min_cycles": 10,
+    "min_samples_per_cycle": 10,
+    "min_signal_vpp_v": 0.25,
+    "safe_min_v": 0.15,
+    "safe_max_v": 2.85,
+    "frequency_min_hz": 40000.0,
+    "frequency_max_hz": 800000.0
+  },
+  "objective": {
+    "target_frequency_hz": 100000.0,
+    "target_vpp_v": 2.6,
+    "frequency_tolerance_hz": 1500.0,
+    "vpp_tolerance_v": 0.2,
+    "frequency_zero_error_hz": 50000.0,
+    "vpp_zero_error_v": 1.5
+  }
+}
+FPAA scope Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5  {'CHAN1:PROB': '1.00E+00', 'CHAN1:IMP': 'ONEMeg', 'CHAN1:COUP': 'DC', 'CHAN1:SCAL': '5.00E-01', 'CHAN1:OFFS': '-1.50E+00', 'TIM:SCAL': '1.00E-04', 'TRIG:TYPE': 'EDGE', 'TRIG:EDGE:SOUR': 'C1', 'TRIG:EDGE:LEV': '1.50E+00', 'TRIG:EDGE:SLOP': 'RISing'}
+Configuration and available check preflights passed.

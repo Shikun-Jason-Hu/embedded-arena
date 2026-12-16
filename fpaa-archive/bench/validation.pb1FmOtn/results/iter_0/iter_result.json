@@ -1,0 +1,14 @@
+{
+  "analog_demo": {
+    "valid": true,
+    "frequency_hz": 79999.99906511222,
+    "vpp_v": 3.2510416666666666,
+    "frequency_error_hz": 20000.00093488778,
+    "vpp_error_v": 0.6510416666666665,
+    "score": 0.5829861017622333,
+    "passed": false,
+    "reason": null,
+    "evidence": "physical",
+    "acquisition_id": "ab601cc1461d4a51b6e5180eccba4838"
+  }
+}

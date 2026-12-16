@@ -1,0 +1,80 @@
+{
+  "trial": 0,
+  "iterations": [
+    {
+      "iteration": 0,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Submitted original unmodified circuit as required. Current params: frequency_setting=80, gain_setting=1.25. Created notes.md with baseline for next iteration; next step is to use harness feedback to tune toward 100 kHz and 2.6 Vpp without changing topology."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.585416657317789,
+          "score_unit": "normalized",
+          "feedback": "Measured candidate: Fo=80 kHz, G=1.25 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 79999.99906511222 Hz\nTarget frequency: 100000.0 Hz\nVpp: 3.24375 V\nTarget Vpp: 2.6 V\nScore: 0.585416657317789\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    },
+    {
+      "iteration": 1,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Set frequency_setting=100 and gain_setting=1.0 based on linear inference from feedback: baseline source Vpp \u22482.595 V before amp, so gain 1.0 should give \u22482.595 Vpp at 100 kHz. Updated notes.md accordingly."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": false,
+          "score": 0.8569444327583471,
+          "score_unit": "normalized",
+          "feedback": "Measured candidate: Fo=100 kHz, G=1.0 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 3.029166666666667 V\nTarget Vpp: 2.6 V\nScore: 0.8569444327583471\nPassed: False",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    },
+    {
+      "iteration": 2,
+      "inputs": {
+        "analog_synthesis.py": {
+          "circuit_path": "circuit.json",
+          "demo_profile": "data/analog/oscillator-demo-profile.json"
+        },
+        "_notes": "Updated circuit.json this iteration: frequency_setting=100, gain_setting=0.859. Based on iteration-1 measured Vpp 3.0291666667 at gain 1.0, linear-scaled gain target is 0.858776 to hit 2.6 Vpp. notes.md updated with rationale. If next feedback still misses, keep freq at 100 and nudge gain slightly around 0.859."
+      },
+      "notes": null,
+      "checks": {
+        "analog_synthesis.py": {
+          "success": true,
+          "score": 0.9854166549805694,
+          "score_unit": "normalized",
+          "feedback": "Measured candidate: Fo=100 kHz, G=0.859 V/V.\nPass bands: 98.5\u2013101.5 kHz and 2.4\u20132.8 Vpp.\nFrequency: 99999.99883139027 Hz\nTarget frequency: 100000.0 Hz\nVpp: 2.6437500000000003 V\nTarget Vpp: 2.6 V\nScore: 0.9854166549805694\nPassed: True",
+          "feedback_image_paths": []
+        }
+      },
+      "sandbox_files_after_iteration": [
+        ".embedded-arena-sandbox",
+        "circuit.json",
+        "notes.md"
+      ]
+    }
+  ]
+}

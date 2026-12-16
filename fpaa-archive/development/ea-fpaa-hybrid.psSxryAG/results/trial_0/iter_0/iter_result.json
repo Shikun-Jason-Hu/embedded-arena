@@ -1,0 +1,36 @@
+{
+  "analog_demo": {
+    "valid": true,
+    "frequency_hz": 1000.0000025247573,
+    "vpp_v": 0.3052083378812919,
+    "frequency_error_hz": 98999.99999747524,
+    "vpp_error_v": 2.2947916621187083,
+    "score": 0.0,
+    "passed": false,
+    "reason": null,
+    "evidence": "hybrid",
+    "waveform_source": "independent_scope_signal",
+    "pi_programming": "mock",
+    "scope_settings": {
+      "channel": 1,
+      "coupling": "DC",
+      "volts_per_div": 0.1,
+      "offset": 0.0,
+      "seconds_per_div": 0.001,
+      "trigger_level": 0.15,
+      "trigger_slope": "rising",
+      "trigger_timeout": 5.0,
+      "max_samples": 16384
+    },
+    "compiler_backend": "ad2-com",
+    "acquisition_id": "1ff4390409834b4e987c633890193e85"
+  },
+  "checks": {
+    "analog_synthesis.py": {
+      "success": false,
+      "score": 0.0,
+      "score_unit": "normalized",
+      "feedback": "HYBRID integration: real AD2 export, mocked Pi, independent USBTMC scope signal. Scores do not measure FPAA behavior.\nFrequency: 1000.0000025247573 Hz\nTarget frequency: 100000.0 Hz\nVpp: 0.3052083378812919 V\nTarget Vpp: 2.6 V\nScore: 0.0\nPassed: False"
+    }
+  }
+}

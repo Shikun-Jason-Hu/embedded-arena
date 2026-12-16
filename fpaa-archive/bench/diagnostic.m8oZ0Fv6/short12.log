@@ -1,0 +1,9 @@
+Siglent Technologies,SDS804X HD,SDS08A0XA07425,4.8.12.1.1.6.5
+1 PiKaStatus(cfgflg_b=True, activate=True, err_b=True)
+1 **** Stop [101, np.float64(100149.4259727363), np.float64(99999.99883139027), np.float64(3.046875)] 1.001E+05
+after close Stop 1.001E+05 3.046875E+00
+screen short1 35002 0
+2 PiKaStatus(cfgflg_b=True, activate=True, err_b=True)
+2 **** Stop [101, np.float64(100147.77260031132), np.float64(99999.99883139027), np.float64(2.6166666666666667)] 1.002E+05
+after close Stop 1.002E+05 2.616667E+00
+screen short2 29834 0
