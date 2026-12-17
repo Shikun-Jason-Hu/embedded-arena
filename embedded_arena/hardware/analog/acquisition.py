@@ -1,4 +1,9 @@
-"""Physical PiKa acquisition and optional post-run presentation."""
+"""Physical PiKa acquisition and optional post-run presentation.
+
+The Pi worker owns SPI and GPIO. The host owns the Siglent connection and
+coordinates programming, settling and a single triggered record. Both sessions
+belong to the caller's ExitStack so scoring can finish before hardware release.
+"""
 
 import json
 import os
@@ -16,6 +21,7 @@ from .sds804x import SDS804XDriver, Waveform
 
 
 def trace(directory: Path, stage: str, **fields) -> None:
+    """Append a stage event beside the AHF, retaining progress across later failures."""
     with (directory / "hardware-timing.jsonl").open("a", encoding="utf-8") as log:
         print(json.dumps(dict(stage=stage, **fields), allow_nan=False), file=log)
 
@@ -49,13 +55,19 @@ def configured_scope(settings: dict):
 
 
 def require_active(status):
+    """Require ACTIVATE high with both active-low configuration and error flags clear."""
     if not (status.cfgflg_b and status.activate and status.err_b):
         raise RuntimeError(f"PiKa is not active: {status}")
 
 
 @contextmanager
 def present(scope, pi, directory):
-    """Wait only on normal exit, after Arena has published the passing summary."""
+    """Wait only on normal exit, after Arena has published the passing summary.
+
+    Resume the live display on entry. If publication raises, the exception
+    propagates through the yield and skips the wait loop. On normal exit,
+    Ctrl+C ends the hold and lets the outer stack release the Pi and scope.
+    """
     scope.run_continuous()
     time.sleep(0.5)
     if scope.is_stopped():
@@ -76,6 +88,17 @@ def present(scope, pi, directory):
 def capture(
     sessions: ExitStack, ahf: Path, settings: dict
 ) -> tuple[Waveform, dict, SDS804XDriver, RemotePiKaController]:
+    """Program the board and collect waveform and scalar evidence from one record.
+
+    Register the scope before opening SSH so partial setup unwinds safely.
+    Verify the board before settling, then allow continuous acquisition
+    before arming the single trigger. Keep the record stopped through scalar
+    queries so the Vpp comparison refers to the downloaded samples.
+
+    Returns:
+        The waveform, evidence metrics and live scope and Pi handles. The
+        caller may retain the stack for presentation after a passing check.
+    """
     directory = ahf.parent
     scope, identity, readback = sessions.enter_context(configured_scope(settings))
     trace(directory, "scope_verified", identity=identity, settings=readback)
@@ -108,12 +131,16 @@ def capture(
     v = wave.voltage
     np.savez_compressed(directory / "waveform.npz", time_s=wave.time, voltage_v=v)
     (directory / "wavedesc.bin").write_bytes(wave.descriptor)
+    # WAVEDESC stores probe attenuation as a little-endian float at byte 328.
+    # Check the record itself before trusting its voltage scale for scoring.
     probe = struct.unpack_from("<f", wave.descriptor, 328)[0]
     if probe != settings["probe_attenuation"] or not np.isfinite(v).all():
         raise RuntimeError("Invalid waveform or probe attenuation")
     data = scope.stopped_measurements(
         wave.channel, attempts=settings["native_attempts"], retry_s=settings["native_retry_s"]
     )
+    # Record both frequency estimates for diagnosis. Only Vpp has a configured
+    # native-versus-derived agreement threshold in this acquisition path.
     data.update(
         identity=identity,
         settings=scope.verify_settings(settings),

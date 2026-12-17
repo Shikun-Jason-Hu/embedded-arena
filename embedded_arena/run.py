@@ -1300,6 +1300,7 @@ def resolve_output_dir(args: argparse.Namespace, config_path: Path) -> Path:
     return (REPO_ROOT / "outputs" / experiment_name).resolve()
 
 def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
+    """Keep resources retained by a passing check alive until the run unwinds."""
     # A presenting check can retain a passing session through summary publication.
     with ExitStack() as sessions:
         return _run_experiment(args, sessions)
@@ -1317,10 +1318,14 @@ def _run_experiment(args: argparse.Namespace, sessions: ExitStack) -> dict[str, 
         config_overrides["task.trials"] = args.trials
     config = load_config(config_path, config_overrides)
     checks = load_checks(config)
+    # A held board must belong to the final successful iteration. A later
+    # trial or check could otherwise need the same exclusive hardware session.
     hold = getattr(args, "hold_on_pass", False)
     if hold and (not args.stop_on_pass or config.task.trials != 1 or len(config.checks) != 1
                  or not getattr(checks[config.checks[0].name], "SUPPORTS_HOLD", False)):
         raise ValueError("--hold-on-pass requires --stop-on-pass, one trial and one supported check")
+    # Run check-specific setup before constructing the model client. A hardware
+    # preflight may contact instruments even when the agent sandbox is offline.
     for item in config.checks:
         preflight = getattr(checks[item.name], "preflight", None)
         if preflight is not None:

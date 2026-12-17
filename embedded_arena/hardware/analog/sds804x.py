@@ -40,6 +40,8 @@ class Waveform:
     channel: int
     sample_interval: float
     acquisition_id: str
+    # Preserve the binary preamble so the host can audit the probe scale
+    # associated with these samples even after the scope resumes acquisition.
     descriptor: bytes = b""
 
     @property
@@ -236,15 +238,22 @@ class SDS804XDriver:
         return actual
 
     def run_continuous(self) -> None:
+        """Resume live acquisition for settling or post-score presentation."""
         with self._lock:
             self._scpi.write(":TRIG:MODE AUTO")
 
     def is_stopped(self) -> bool:
+        """Read trigger state without disturbing the current record."""
         with self._lock:
             return self._scpi.query(":TRIG:STAT?").upper() == "STOP"
 
     def stopped_measurements(self, channel: int, *, attempts: int, retry_s: float) -> dict:
-        """Poll both scalars on a single stopped acquisition, never rearming the scope."""
+        """Poll both scalars on a single stopped acquisition, never rearming the scope.
+
+        The scope may return `****` while computing a value. Retry the pair
+        only for that sentinel. Check STOP around each pair to detect a resumed
+        acquisition and reject malformed or nonpositive readings immediately.
+        """
         source = _channel(channel)
         if not 1 <= attempts <= 100 or not 0 <= retry_s <= 5:
             raise ValueError("Invalid measurement retry settings")
@@ -338,6 +347,12 @@ class SDS804XDriver:
             time.sleep(min(0.05, remaining))
 
     def _fetch_waveform(self, channel: int, capture_id: str, max_samples: int | None = None) -> Waveform:
+        """Decode a stopped channel using its WAVEDESC timing and voltage scales.
+
+        Enforce the sample budget before allocating the record. Transfer chunks
+        respect both the scope point limit and the transport byte budget, which
+        depends on whether each ADC code occupies one or two bytes.
+        """
         self._scpi.write(f":WAV:SOUR C{channel}")
         self._scpi.write(":WAV:STAR 0")
         self._scpi.write(":WAV:INT 1")

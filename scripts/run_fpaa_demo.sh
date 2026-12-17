@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# --check-config still configures the scope. It exits before model startup
+# and board programming. A full run holds a passing waveform until Ctrl+C.
 set -euo pipefail
 umask 077
 cd "$(dirname "$0")/.."
@@ -43,5 +45,7 @@ echo "Run artifacts: $dir"
 mkdir "$dir/setup"
 cp scripts/run_fpaa_demo.sh "$config" data/analog/oscillator-demo-{profile,buggy}.json embedded_arena/run.py \
     embedded_arena/checks/analog_synthesis.py embedded_arena/hardware/analog/{acquisition,compiler,sds804x,fpaa/remote}.py "$dir/setup/"
+# Keep tee alive across the presentation interrupt so the terminal log
+# includes the release message as Arena unwinds its hardware contexts.
 embedded-arena "${args[@]}" --output-dir "$dir/results" --sandbox-path "$dir/sandbox" \
     2>&1 | (trap '' INT; exec tee "$dir/terminal.log")

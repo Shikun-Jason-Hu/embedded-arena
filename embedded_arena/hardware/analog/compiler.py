@@ -60,8 +60,10 @@ class CompileFailure(Exception):
     Attributes:
         code: Machine-readable error category (e.g. `compiler_timeout`, `out_of_bounds`).
         message: Human-readable explanation of the failure.
-        candidate_error: True when the circuit itself was rejected (clearing recovery locks).
+        candidate_error: True for a validated circuit rejection eligible for job cleanup.
         receipt: Parsed `result.json` payload if the backend produced one before failing.
+        worker_completed: Set for a validated backend error after normal worker
+            exit. The recovery marker can be cleared while retaining job logs.
     """
 
     code: str
@@ -461,6 +463,8 @@ def compile_circuit(
                         check=False,
                     )
                 except subprocess.TimeoutExpired as exc:
+                    # A host timeout leaves Windows COM ownership uncertain. Only
+                    # attach a wrapper PID correlated with this request to aid recovery.
                     # Keep the original marker if the worker did not publish its identity.
                     with contextlib.suppress(OSError, ValueError, CompileFailure):
                         raw = _read_bounded_regular_file(

@@ -17,6 +17,7 @@ task:
     Submit your final answer as:
     {"circuit_path": "circuit.json"}
 
+  # The unchanged baseline consumes the first iteration of this budget.
   iterations: 5
   trials: 1
   max_tool_calls: 8
@@ -25,10 +26,13 @@ checks:
   - name: analog_synthesis.py
     feedback: true
     params:
+      # The host reads calibration and scoring limits here. Keep the task
+      # targets above aligned with the profile when changing the benchmark.
       demo_profile: data/analog/oscillator-demo-profile.json
 
 environment:
   _base_: empty.yaml
+  # Network isolation applies to the agent. Arena handles SSH and scope I/O.
   permissions:
     network: false
   files:

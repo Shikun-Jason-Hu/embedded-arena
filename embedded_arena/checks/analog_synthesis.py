@@ -1,4 +1,10 @@
-"""Compile and evaluate a fixed-topology PiKa oscillator on the physical bench."""
+"""Compile and evaluate a fixed-topology PiKa oscillator on the physical bench.
+
+The agent edits a sandbox copy of the seed and submits its path. The Arena host
+supplies the verified profile, invokes the Windows AD2 worker and sends the
+validated AHF to the Pi over SSH. The host reads the scope independently over
+SCPI and returns measured values and a normalized score through Arena feedback.
+"""
 
 import json
 import math
@@ -23,11 +29,18 @@ SEED = ROOT / "data/analog/oscillator-demo-buggy.json"
 
 
 class Input(StrictBaseModel):
+    # Pair the agent's submitted path with the benchmark's host-side profile.
+
     circuit_path: str
     demo_profile: str
 
 
 def load_profile(path: Path) -> dict[str, Any]:
+    """Check the shared compiler, acquisition and scoring assumptions.
+
+    Each zero-score error must exceed its pass tolerance so a near miss can
+    still give the agent useful feedback. Invalid profiles abort setup.
+    """
     try:
         profile = json.loads(path.read_text(encoding="utf-8"))
         json.dumps(profile, allow_nan=False)
@@ -64,7 +77,12 @@ def load_profile(path: Path) -> dict[str, Any]:
 
 
 def preflight(config, params):
-    """Run before model initialization. Do not compile, reset or program the Pi."""
+    """Run before model initialization. Do not compile, reset or program the Pi.
+
+    Even a configuration-only run opens and configures the physical scope.
+    For the Pi this checks only that a host is configured. The SSH session
+    and exclusive board lock are deferred until a compiled design is ready.
+    """
     files = config.environment.files
     if (
         config.environment.permissions.network
@@ -97,6 +115,7 @@ def preflight(config, params):
 
 
 def _unique_keys(pairs):
+    """Reject ambiguous settings before JSON decoding discards duplicate keys."""
     result = dict(pairs)
     if len(result) != len(pairs):
         raise ValueError("Duplicate circuit key")
@@ -104,6 +123,11 @@ def _unique_keys(pairs):
 
 
 def read_candidate(state: RunState, relative_path: str, profile: dict) -> tuple[bytes, dict]:
+    """Return exact submission bytes for evidence and a bounded circuit for AD2.
+
+    Substitute the two allowed scalars into a fresh seed before comparing
+    the full structure. This also catches extra modules and rewired contacts.
+    """
     if relative_path != "circuit.json":
         raise ValueError("Submit circuit.json")
     path, error = existing_file(state, relative_path)
@@ -132,6 +156,12 @@ def read_candidate(state: RunState, relative_path: str, profile: dict) -> tuple[
 
 
 def evaluate_waveform(waveform: Waveform, *, profile: dict) -> dict:
+    """Score the dominant non-DC FFT bin and peak-to-peak sample range.
+
+    Each absolute error reduces its component linearly to zero. The mean
+    gives partial credit, but passing requires both inclusive tolerances.
+    An invalid acquisition has no usable metrics and aborts the live check.
+    """
     scope, objective = profile["scope"], profile["objective"]
     t, v, dt = waveform.time, waveform.voltage, waveform.sample_interval
     invalid = {
@@ -165,6 +195,8 @@ def evaluate_waveform(waveform: Waveform, *, profile: dict) -> dict:
         or np.percentile(v, 0.1) < low
         or np.percentile(v, 99.9) > high
         or not scope["frequency_min_hz"] <= frequency <= scope["frequency_max_hz"]
+        # Require enough cycles and samples per cycle. The FFT bin spacing
+        # 1 / (N * dt) must also be finer than the frequency pass tolerance.
         or frequency * t.size * dt < scope["min_cycles"]
         or frequency * dt * scope["min_samples_per_cycle"] > 1
         or 1 / (t.size * dt) >= objective["frequency_tolerance_hz"]
@@ -197,6 +229,11 @@ def save_evidence(
     waveform: Waveform | None = None,
     receipt: dict | None = None,
 ) -> None:
+    """Update the analog evidence while preserving other Arena result fields.
+
+    Save available artifacts first, then atomically replace the JSON record
+    so a failed later stage can be traced to the last published milestone.
+    """
     path = iter_dir / "iter_result.json"
     iter_dir.mkdir(parents=True, exist_ok=True)
     if source is not None:
@@ -217,6 +254,11 @@ def save_evidence(
 
 
 def _compile(directory, circuit, profile, profile_path):
+    """Trace AD2 process identities around the isolated Windows compiler job.
+
+    Even a valid receipt cannot establish that the workstation returned to
+    its prior process state. A changed snapshot blocks programming the Pi.
+    """
     request = compiler.make_request(circuit, profile_id=profile["profile_id"])
     before = compiler.ad2_processes()
     if len(before) == 1 or any(row.endswith(" True") for row in before):
@@ -248,6 +290,12 @@ def _compile(directory, circuit, profile, profile_path):
 
 
 def check(state: RunState, input: Input) -> CheckResult:
+    """Measure the original seed on iteration zero and each subsequent proposal.
+
+    A valid miss returns feedback for the next iteration. Compilation, capture
+    and measurement failures inside the hardware phase raise ExperimentSetupError
+    so the agent cannot mistake a bench fault for a poor circuit score.
+    """
     profile_path = (ROOT / input.demo_profile).resolve()
     profile = load_profile(profile_path)
     index = state.iteration_index
@@ -276,6 +324,8 @@ def check(state: RunState, input: Input) -> CheckResult:
                 raise RuntimeError(result["reason"])
             presentation = state.metadata.get("presentation_stack")
             if result["passed"] and presentation is not None:
+                # Transfer ownership before the local stack exits. LIFO ordering
+                # runs the presentation hook while both devices are still open.
                 presentation.enter_context(sessions.pop_all())
                 presentation.enter_context(acquisition.present(scope, pi, directory))
     except Exception as exc:
