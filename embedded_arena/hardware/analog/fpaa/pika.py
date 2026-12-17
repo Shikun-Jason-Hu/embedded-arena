@@ -1,9 +1,3 @@
-# File: pika.py
-# Purpose: Manage board reset, configuration and status through the Pi transport.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 # 12/7/26
 # Author: Aaron Wong
 """Program an Okika PiKa FPAA HAT using primary AHF configuration files.
@@ -102,7 +96,6 @@ class PiKaDriver:
         # 2. Reset the FPAA chain, stream the configuration bitstream over SPI, and check ERR_B.
         self.reset()
         self._transport.transfer(payload)
-        # The driver checks ERR_B here. The benchmark also checks activation and CFGFLG_B.
         status = self.get_status()
         if not status.err_b:
             raise PiKaHardwareError("PiKa asserted ERR_B after the configuration transfer")

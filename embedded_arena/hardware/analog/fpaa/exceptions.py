@@ -1,9 +1,3 @@
-# File: exceptions.py
-# Purpose: Distinguish malformed configurations from board and connection failures.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 # Date: 12/8/26
 # Author: Aaron Wong
 """Errors raised by the FPAA programming driver.

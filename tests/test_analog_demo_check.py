@@ -1,9 +1,3 @@
-# File: test_analog_demo_check.py
-# Purpose: Check profile, candidate, waveform and evidence handling offline.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 """Offline contract tests for the implemented portions of the analog demo check."""
 
 import json
@@ -78,7 +72,6 @@ def example_profile():
 
 
 def example_circuit(frequency=128, gain=1.25):
-    """Return a seed-shaped circuit with the supplied oscillator and gain settings."""
     return {
         "schema_version": 1,
         "modules": [
@@ -92,11 +85,7 @@ def example_circuit(frequency=128, gain=1.25):
     }
 
 
-# Construct calibration cases independently of the instrument transport.
 def sine(frequency=128, vpp=1.0, count=1024):
-    """Return a synthetic channel-one trace with count samples at the requested frequency in
-    Hz and Vpp.
-    """
     interval = 1 / 8192
     time = np.arange(count, dtype=np.float64) * interval
     voltage = 0.25 + vpp / 2 * np.sin(2 * np.pi * frequency * time)
@@ -104,40 +93,31 @@ def sine(frequency=128, vpp=1.0, count=1024):
 
 
 def load_check():
-    """Return the oscillator module using the same loader as an Arena trial."""
     return run.load_check_module("analog_synthesis.py")
 
 
 class CheckImportTests(TestCase):
-    """Check discovery through the actual Arena module loader."""
     def test_runner_can_import_check(self):
-        """Load the FPAA check through Arena's normal discovery path."""
         load_check()
 
 
 class AnalogCheckTestCase(TestCase):
-    """Share the loaded check while isolating each test's files and synthetic profile."""
     @classmethod
     def setUpClass(cls):
-        """Cache the imported check on the test class for reuse across cases."""
         cls.check = load_check()
 
     def setUp(self):
-        """Allocate a temporary root and a fresh profile, registering cleanup with unittest."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
         self.profile = example_profile()
 
     def write_json(self, path, value):
-        """Serialize value to the fixture path so tests exercise real file decoding."""
         path.write_text(json.dumps(value), encoding="utf-8")
 
 
 class EvaluateWaveformTests(AnalogCheckTestCase):
-    """Exercise calibration guards and score boundaries with synthesized records."""
     def test_evaluate_score_and_inclusive_boundaries(self):
-        """Check partial credit and the inclusive edges of both pass bands."""
         cases = (
             (128, 1.0, 1.0, True),
             (144, 1.25, 0.75, True),
@@ -176,9 +156,6 @@ class EvaluateWaveformTests(AnalogCheckTestCase):
                 self.assertEqual(json.loads(json.dumps(result, allow_nan=False)), result)
 
     def assert_invalid_waveform(self, wave, profile):
-        """Require the supplied wave to fail validation under profile without receiving
-        credit.
-        """
         result = self.check.evaluate_waveform(wave, profile=profile)
         self.assertIs(result["valid"], False)
         self.assertFalse(result["passed"])
@@ -191,7 +168,6 @@ class EvaluateWaveformTests(AnalogCheckTestCase):
                 self.assertTrue(math.isfinite(result[field]))
 
     def test_evaluate_rejects_invalid_samples_and_timebase(self):
-        """Reject malformed sample arrays and inconsistent time steps before scoring."""
         wave = sine()
         jitter = wave.time.copy()
         jitter[10] += wave.sample_interval / 4
@@ -213,7 +189,6 @@ class EvaluateWaveformTests(AnalogCheckTestCase):
                 self.assert_invalid_waveform(invalid, self.profile)
 
     def test_evaluate_rejects_outside_calibrated_measurement_limits(self):
-        """Exclude records that cannot resolve the calibrated signal."""
         cases = (
             ("flat", sine(vpp=0.0), {}),
             ("below minimum Vpp", sine(vpp=0.05), {}),
@@ -231,28 +206,23 @@ class EvaluateWaveformTests(AnalogCheckTestCase):
 
 
 class LoadProfileTests(AnalogCheckTestCase):
-    """Verify that invalid bench settings surface as setup failures."""
     def test_load_profile_accepts_complete_profile(self):
-        """Load a complete profile without replacing its calibration."""
         path = self.root / "profile.json"
         self.write_json(path, self.profile)
         self.assertEqual(self.check.load_profile(path), self.profile)
 
     def test_load_profile_rejects_missing_file_as_setup_error(self):
-        """Classify a missing profile as a bench setup failure."""
         path = self.root / "profile.json"
         with self.assertRaises(run.ExperimentSetupError):
             self.check.load_profile(path)
 
     def test_load_profile_rejects_malformed_json_as_setup_error(self):
-        """Surface corrupt profile JSON through the setup error boundary."""
         path = self.root / "profile.json"
         path.write_text("{", encoding="utf-8")
         with self.assertRaises(run.ExperimentSetupError):
             self.check.load_profile(path)
 
     def test_load_profile_rejects_invalid_physical_profiles(self):
-        """Reject inconsistent instrument, chip and objective settings."""
         path = self.root / "profile.json"
         cases = (
             ("unverified", (), "verified", False),
@@ -292,9 +262,7 @@ class LoadProfileTests(AnalogCheckTestCase):
 
 
 class ReadCandidateTests(AnalogCheckTestCase):
-    """Exercise the sandbox boundary and fixed oscillator topology."""
     def candidate_state(self):
-        """Return a minimal run state and its isolated sandbox directory."""
         sandbox_dir = self.root / "sandbox"
         sandbox_dir.mkdir()
         # Use the real path resolver without constructing a Docker environment.
@@ -303,7 +271,6 @@ class ReadCandidateTests(AnalogCheckTestCase):
         return run.RunState.model_construct(sandbox=sandbox), sandbox_dir
 
     def test_read_candidate_preserves_bytes_and_inclusive_bounds(self):
-        """Keep the submitted bytes intact at the allowed parameter endpoints."""
         state, workspace = self.candidate_state()
         path = workspace / "circuit.json"
         for frequency, gain in ((128, 1.25), (64, 0.5), (256, 2.0)):
@@ -318,7 +285,6 @@ class ReadCandidateTests(AnalogCheckTestCase):
                 self.assertIs(type(parsed["modules"][1]["params"]["gain_setting"]), float)
 
     def test_read_candidate_rejects_invalid_parameter_values(self):
-        """Exclude nonnumeric or out-of-range oscillator settings."""
         state, workspace = self.candidate_state()
         for frequency, gain in (
             (63, 1.25),
@@ -336,7 +302,6 @@ class ReadCandidateTests(AnalogCheckTestCase):
                     self.check.read_candidate(state, "circuit.json", self.profile)
 
     def test_read_candidate_rejects_wrong_document_shape(self):
-        """Reject structural edits beyond the two tunable parameters."""
         state, workspace = self.candidate_state()
         wrong_type = example_circuit()
         wrong_type["modules"][0]["type"] = "OTHER"
@@ -364,14 +329,12 @@ class ReadCandidateTests(AnalogCheckTestCase):
                     self.check.read_candidate(state, "circuit.json", self.profile)
 
     def test_read_candidate_identifies_out_of_range_setting(self):
-        """Identify the offending setting in range diagnostics."""
         state, workspace = self.candidate_state()
         self.write_json(workspace / "circuit.json", example_circuit(frequency=300))
         with self.assertRaisesRegex(ValueError, "frequency_setting"):
             self.check.read_candidate(state, "circuit.json", self.profile)
 
     def test_read_candidate_requires_strict_utf8_unique_keys_and_bounded_source(self):
-        """Reject ambiguous, oversized and improperly encoded submissions."""
         state, workspace = self.candidate_state()
         source = json.dumps(example_circuit())
         for name, raw in (
@@ -391,7 +354,6 @@ class ReadCandidateTests(AnalogCheckTestCase):
                     self.check.read_candidate(state, "circuit.json", self.profile)
 
     def test_read_candidate_requires_canonical_relative_json_path(self):
-        """Require the configured sandbox filename even for otherwise valid JSON."""
         state, workspace = self.candidate_state()
         for path in (workspace / "circuit.json", workspace / "circuit.txt"):
             self.write_json(path, example_circuit())
@@ -406,7 +368,6 @@ class ReadCandidateTests(AnalogCheckTestCase):
                 self.check.read_candidate(state, path, self.profile)
 
     def test_read_candidate_rejects_files_outside_workspace_and_nonregular_files(self):
-        """Prevent candidate reads from escaping the sandbox or using special files."""
         state, workspace = self.candidate_state()
         outside = self.root / "outside.json"
         self.write_json(outside, example_circuit())
@@ -425,9 +386,7 @@ class ReadCandidateTests(AnalogCheckTestCase):
 
 
 class SaveEvidenceTests(AnalogCheckTestCase):
-    """Check artifact persistence and preservation of other Arena result sections."""
     def test_save_evidence_writes_available_artifacts(self):
-        """Persist the supplied source, trace and compiler evidence together."""
         iteration = self.root / "iter_0"
         raw = (json.dumps(example_circuit()) + "\n").encode()
         wave = sine()
@@ -447,7 +406,6 @@ class SaveEvidenceTests(AnalogCheckTestCase):
         )
 
     def test_save_evidence_omits_unavailable_artifacts(self):
-        """Avoid inventing artifacts for stages that never completed."""
         iteration = self.root / "iter_0"
         record = {"evidence": "none", "status": "unevaluated", "measurement": None}
         self.check.save_evidence(iteration, record=record)
@@ -457,7 +415,6 @@ class SaveEvidenceTests(AnalogCheckTestCase):
         )
 
     def test_save_evidence_updates_existing_record_and_preserves_other_sections(self):
-        """Update analog results without erasing other checks."""
         path = self.root / "iter_result.json"
         existing = {"checks": {"prior": {"score": 0.5}}, "analog_demo": {"stage": "validate"}}
         self.write_json(path, existing)
@@ -466,7 +423,6 @@ class SaveEvidenceTests(AnalogCheckTestCase):
         self.assertEqual(json.loads(path.read_text()), {**existing, "analog_demo": record})
 
     def test_save_evidence_atomically_replaces_existing_summary(self):
-        """Publish a complete replacement summary in one filesystem operation."""
         path = self.root / "iter_result.json"
         previous = '{"checks": {}}'
         path.write_text(previous, encoding="utf-8")
@@ -475,7 +431,6 @@ class SaveEvidenceTests(AnalogCheckTestCase):
             self.assertEqual(existing_reader.read(), previous)
 
     def test_runner_appends_summary_after_save_evidence(self):
-        """Keep analog evidence when Arena adds its iteration summary."""
         iteration = self.root / "trial_0" / "iter_0"
         record = {"evidence": "mock", "status": "evaluated"}
         summary = run.CheckResult(success=True, score=1.0, score_unit="normalized", feedback="test")
@@ -490,7 +445,6 @@ class SaveEvidenceTests(AnalogCheckTestCase):
         self.assertEqual(saved["checks"][config.checks[0].name]["score"], 1.0)
 
     def test_save_evidence_rejects_nonfinite_new_record_without_damaging_summary(self):
-        """Preserve the last good summary if a new metric is nonfinite."""
         for existing_summary in (False, True):
             with self.subTest(existing_summary=existing_summary):
                 iteration = self.root / str(existing_summary)
@@ -509,7 +463,6 @@ class SaveEvidenceTests(AnalogCheckTestCase):
                     self.assertFalse(path.exists())
 
     def test_save_evidence_propagates_artifact_write_errors(self):
-        """Expose artifact write failures to the caller."""
         (self.root / "circuit.json").mkdir()
         with self.assertRaises(OSError):
             self.check.save_evidence(self.root, record={"status": "unevaluated"}, source=b"{}")

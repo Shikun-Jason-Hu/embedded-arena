@@ -1,9 +1,3 @@
-# File: ad2_wrapper.py
-# Purpose: Drive interactive AD2 sessions through local COM or the PowerShell bridge.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 # 12/9/26
 # Author: Aaron Wong
 """Stateful Python wrapper around AnadigmDesigner2.Application COM automation.
@@ -89,12 +83,11 @@ class AD2ComWrapper:
             server_script: Path to `ad2_session_server.ps1` on local Windows NTFS.
             rpc_timeout: Maximum seconds to wait for each JSON-RPC response from AD2.
         """
-        # Select one owner for the design, either local COM or the persistent bridge.
         self._is_windows = sys.platform == "win32"
         self._powershell_bin = powershell_bin
         self._server_script = server_script
         self._rpc_timeout = rpc_timeout
-        self._proc: subprocess.Popen[str] | None = None  # PowerShell child in bridge mode.
+        self._proc: subprocess.Popen[str] | None = None
 
         # Native Windows pywin32 COM state (unused when bridging through PowerShell).
         self._pythoncom: Any = None
@@ -195,9 +188,7 @@ class AD2ComWrapper:
         """Set a numeric CAM parameter and verify AD2 did not silently coerce it.
 
         AD2 frequently snaps out-of-range or unachievable clock-ratio values to the
-        nearest realizable value. Return the actual value of param_name on cam.
-        Raise AD2ComError if the absolute difference exceeds tolerance.
-        Passing None accepts the reported value without a comparison.
+        nearest realizable value; readback validation catches silent quantization.
         """
         target = float(value)
         if self._is_windows:
@@ -411,7 +402,6 @@ class AD2ComWrapper:
         return list(result) if isinstance(result, list) else []
 
     # Snake_case and PascalCase method aliases for caller convenience.
-    # Expose Python-style names without maintaining a second set of COM methods.
     connect = Connect
     create_design = Create_design
     create_chip = Create_chip

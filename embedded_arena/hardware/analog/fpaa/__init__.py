@@ -1,9 +1,3 @@
-# File: __init__.py
-# Purpose: Expose the PiKa driver, status types and configuration errors.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 """Primary AHF programming for the Okika PiKa FPAA HAT.
 
 Exposes the core public API for parsing Anadigm `.ahf` configuration bitstreams,

@@ -1,10 +1,4 @@
 #!/usr/bin/env python3
-# File: run_fpaa_oscillator.py
-# Purpose: Compile and load an oscillator directly outside the Arena scoring loop.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 """Compile an oscillator circuit with AD2 and flash it to the PiKa FPAA HAT."""
 
 from __future__ import annotations
@@ -28,21 +22,16 @@ from embedded_arena.hardware.analog.fpaa.remote import RemotePiKaController
 
 
 def default_worker_dir() -> Path:
-    """Return the worker directory on drive C using the current platform's path syntax."""
     return Path(r"C:\ad2_worker") if os.name == "nt" else Path("/mnt/c/ad2_worker")
 
 
 def default_powershell() -> Path:
-    """Return the Windows PowerShell executable path for Windows or the WSL drive mount."""
     if os.name == "nt":
         return Path(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe")
     return Path("/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe")
 
 
 def sync_compiler_script(worker_dir: Path) -> Path:
-    """Prepare worker_dir and its jobs folder, refresh the worker from the repository when
-    available and return its path. Raise FileNotFoundError if neither copy exists.
-    """
     worker_dir.mkdir(parents=True, exist_ok=True)
     (worker_dir / "jobs").mkdir(parents=True, exist_ok=True)
     src = REPO_ROOT / "scripts" / "windows" / "compile_an231e04.ps1"
@@ -55,9 +44,6 @@ def sync_compiler_script(worker_dir: Path) -> Path:
 
 
 def main() -> int:
-    """Compile the CLI-selected circuit, program the remote PiKa and optionally hold SSH
-    open. Raise RuntimeError on inactive pins and return zero on success.
-    """
     parser = argparse.ArgumentParser(
         description="Synthesize, compile, and flash the oscillator waveform onto the PiKa FPAA HAT."
     )
@@ -102,7 +88,6 @@ def main() -> int:
     )
     circuit = json.loads(circuit_path.read_text(encoding="utf-8"))
 
-    # Override only the in-memory circuit before computing its request digest.
     if args.frequency is not None:
         for mod in circuit.get("modules", []):
             params = mod.get("params", {})
@@ -122,7 +107,6 @@ def main() -> int:
     worker_dir: Path = args.worker_dir
     script_path = sync_compiler_script(worker_dir)
     ahf_dest = worker_dir / "active_fpaa_oscillator.ahf"
-    # Avoid leaving an old output at the active path if compilation fails.
     if ahf_dest.exists():
         ahf_dest.unlink()
 
@@ -145,7 +129,6 @@ def main() -> int:
         f"({art['byte_count']} bytes, sha256={art['sha256'][:16]}...)"
     )
 
-    # Report the Windows process count for diagnosis without terminating other sessions.
     remaining = subprocess.check_output(
         [
             str(args.powershell),
@@ -158,7 +141,6 @@ def main() -> int:
     print(f"  Remaining AD0/AD20 processes: {remaining}")
 
     print(f"[2/2] Flashing bitstream to PiKa FPAA HAT on {args.pi_host}...")
-    # Keep SSH open for the optional hold so the worker retains its board lock.
     with RemotePiKaController(args.pi_host, remote_python=args.remote_python, timeout=15) as pika:
         status = pika.load_configuration(compiled.path)
         status_dict = asdict(status)

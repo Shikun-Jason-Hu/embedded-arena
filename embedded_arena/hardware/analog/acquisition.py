@@ -1,9 +1,3 @@
-# File: acquisition.py
-# Purpose: Coordinate PiKa programming, scope acquisition and live presentation.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 """Physical PiKa acquisition and optional post-run presentation.
 
 The Pi worker owns SPI and GPIO. The host owns the Siglent connection and
@@ -34,11 +28,7 @@ def trace(directory: Path, stage: str, **fields) -> None:
 
 @contextmanager
 def configured_scope(settings: dict):
-    """Apply the profile settings at preflight and before programming.
-
-    Yield the connected scope, identification string and SCPI readback.
-    A model mismatch raises RuntimeError. The context closes the connection
-    on exit, including when configuration or readback fails."""
+    """Apply and verify the same settings at preflight and before programming."""
     with SDS804XDriver(
         host=os.getenv("ANALOG_DEMO_SCOPE_HOST") or None,
         usb_resource=os.getenv("ANALOG_DEMO_SCOPE_USB") or None,
@@ -48,7 +38,6 @@ def configured_scope(settings: dict):
         if settings["idn_model"] not in identity:
             raise RuntimeError(f"Unexpected scope {identity}")
         channel = settings["channel"]
-        # Apply the probe ratio and input loading before setting the trigger voltage.
         scope.configure_channel(
             channel,
             enabled=True,
@@ -62,12 +51,11 @@ def configured_scope(settings: dict):
             channel, level=settings["trigger_level_v"], slope=settings["trigger_slope"]
         )
         scope.set_timebase(settings["seconds_per_div"])
-        # Evaluate readback before yielding so a mismatch closes the scope immediately.
         yield scope, identity, scope.verify_settings(settings)
 
 
 def require_active(status):
-    """Raise RuntimeError unless ACTIVATE, CFGFLG_B and ERR_B all read high."""
+    """Require ACTIVATE high with both active-low configuration and error flags clear."""
     if not (status.cfgflg_b and status.activate and status.err_b):
         raise RuntimeError(f"PiKa is not active: {status}")
 
@@ -107,15 +95,6 @@ def capture(
     before arming the single trigger. Keep the record stopped through scalar
     queries so the Vpp comparison refers to the downloaded samples.
 
-    Args:
-        sessions: Caller-owned cleanup stack for both device contexts.
-        ahf: Verified host artifact whose parent receives capture evidence.
-        settings: Scope profile with channel, timing and validation limits.
-
-    Raises:
-        RuntimeError: Activation, acquisition or voltage checks failed.
-        OSError: Capture evidence could not be persisted.
-
     Returns:
         The waveform, evidence metrics and live scope and Pi handles. The
         caller may retain the stack for presentation after a passing check.
@@ -123,7 +102,6 @@ def capture(
     directory = ahf.parent
     scope, identity, readback = sessions.enter_context(configured_scope(settings))
     trace(directory, "scope_verified", identity=identity, settings=readback)
-    # Only reserve the remote board after confirming the local measurement path.
     pi = sessions.enter_context(
         RemotePiKaController(
             host=os.environ["ANALOG_DEMO_PI"],
@@ -134,12 +112,10 @@ def capture(
     status = pi.load_configuration(ahf)
     trace(directory, "pi_program", status=asdict(status), ahf=str(ahf))
     require_active(status)
-    # Exclude the post-programming delay from the timed acquisition window.
     time.sleep(settings["settle_s"])
-    start = time.perf_counter()  # Includes continuous acquisition and waveform download.
+    start = time.perf_counter()
     scope.run_continuous()
     time.sleep(settings["continuous_acquisition_s"])
-    # Switch from free running to a single record shared by all measurements.
     wave = scope.read_waveform(
         settings["channel"],
         trigger_timeout=settings["trigger_timeout_s"],
@@ -184,12 +160,10 @@ def capture(
     )
     (directory / "scope.json").write_text(json.dumps(data, indent=2, allow_nan=False))
     trace(directory, "scope_metrics", **data)
-    # Reject changes of acquisition state or inadequate time resolution before scoring.
     if not scope.is_stopped() or wave.sample_interval > settings["max_sample_interval_s"]:
         raise RuntimeError("Invalid stopped acquisition or sampling interval")
     if abs(data["native_vpp"] - data["derived_vpp"]) > settings["max_vpp_difference_v"]:
         raise RuntimeError("Native and waveform Vpp disagree")
-    # Check the central voltage separately from occasional headroom excursions.
     if not 0 <= np.median(v) <= settings["supply_v"]:
         raise RuntimeError("Abnormal output voltage")
     return wave, data, scope, pi

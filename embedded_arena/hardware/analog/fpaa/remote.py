@@ -1,9 +1,3 @@
-# File: remote.py
-# Purpose: Hold one Raspberry Pi board lease across host requests over SSH.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 # 12/8/26
 # Author: Aaron Wong
 """Hold an exclusive PiKa programming session over an OpenSSH connection.
@@ -59,7 +53,6 @@ class RemotePiKaError(PiKaConnectionError):
     """
 
     def __init__(self, message: str, *, code: str = "connection") -> None:
-        """Attach a protocol error code to the human-readable connection or worker message."""
         super().__init__(message)
         self.code = code
 
@@ -156,11 +149,7 @@ def _load_remote(driver: PiKaDriver, encoded: str | None) -> PiKaStatus:
 
 
 class RemotePiKaController:
-    """Program and monitor a PiKa over SSH while the Pi owns its SPI and GPIO.
-
-    Each controller owns an SSH child and serializes requests over its
-    pipes. Entering the context acquires the worker's board lock. Closing
-    requests remote cleanup before reaping the local child."""
+    """Program and monitor a PiKa over SSH while the Pi owns its SPI and GPIO."""
 
     def __init__(
         self, host: str, *, remote_python: str = "python3", timeout: float = 10.0,
@@ -177,9 +166,9 @@ class RemotePiKaController:
             "--", host, f"{shlex.quote(remote_python)} -m {__name__} --serve",
         ]
         self._timeout = timeout
-        self._lock = Lock()  # Allow only one request in flight on the stdio channel.
-        self._process = None  # Local SSH child holding the remote lease.
-        self._pending = bytearray()  # Unread bytes retained across pipe reads.
+        self._lock = Lock()
+        self._process = None
+        self._pending = bytearray()
 
     def connect(self) -> None:
         """Start the SSH worker and acquire the Pi's exclusive board lock."""
@@ -246,14 +235,10 @@ class RemotePiKaController:
         """
         if self._process is None:
             raise RemotePiKaError("Call connect() before accessing the remote PiKa")
-        # Share one timeout across partial writes, reads and response framing.
         deadline = time.monotonic() + self._timeout
         operation = request["operation"] if request is not None else "startup"
 
         def remaining() -> float:
-            """Return seconds left in the shared request and response deadline, clamped at
-            zero.
-            """
             return max(0.0, deadline - time.monotonic())
 
         try:

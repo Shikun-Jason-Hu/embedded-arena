@@ -1,9 +1,3 @@
-# File: sds804x.py
-# Purpose: Acquire triggered Siglent records and convert ADC codes to volts.
-# FPAA documentation only
-# Author: Shikun Jason Hu
-# Date: December 16, 2026
-
 """Ethernet and USBTMC driver for the Siglent SDS804X HD oscilloscope."""
 
 import math
@@ -28,9 +22,9 @@ _TIMEBASE_SECONDS = (
     1e-3, 2e-3, 5e-3, 10e-3, 20e-3, 50e-3, 100e-3, 200e-3, 500e-3,
     1, 2, 5, 10, 20, 50, 100, 200, 500, 1000,
 )
-_MAX_SAMPLES = 50_000_000  # Absolute descriptor cap before any stricter profile limit.
+_MAX_SAMPLES = 50_000_000
 _MEASUREMENTS = frozenset({"PKPK", "MAX", "MIN", "AMPL", "MEAN", "RMS", "FREQ", "PER"})
-_TRIGGER_STATES = {"ARM", "READY", "TRIG'D"}  # Transient states allowed before STOP.
+_TRIGGER_STATES = {"ARM", "READY", "TRIG'D"}
 
 
 class AcquisitionTimeout(SCPIError):
@@ -44,8 +38,8 @@ class Waveform:
     time: NDArray[np.float64]
     voltage: NDArray[np.float64]
     channel: int
-    sample_interval: float  # Seconds between adjacent samples.
-    acquisition_id: str  # Host ID shared by all channels from one trigger.
+    sample_interval: float
+    acquisition_id: str
     # Preserve the binary preamble so the host can audit the probe scale
     # associated with these samples even after the scope resumes acquisition.
     descriptor: bytes = b""
@@ -58,10 +52,6 @@ class Waveform:
 
 @dataclass(frozen=True)
 class _Preamble:
-    """Describe one channel's raw sample count, signed storage format and calibration. The
-    driver scales codes to volts and builds timestamps in seconds from the origin and
-    interval.
-    """
     count: int
     dtype: str
     volts_per_code: float
@@ -71,12 +61,8 @@ class _Preamble:
 
 
 def _decode_preamble(data: bytes, channel: int) -> _Preamble:
-    """Return scaling metadata for a one-based channel from WAVEDESC bytes. Raise SCPIError
-    for a mismatched source or unusable sample geometry.
-    """
     if len(data) < 346 or not data.startswith(b"WAVEDESC"):
         raise SCPIError("Missing or truncated Siglent waveform descriptor")
-    # Decode little-endian descriptor fields before requesting any waveform samples.
     count = struct.unpack_from("<i", data, 116)[0]
     scale, offset, codes_per_div = struct.unpack_from("<fff", data, 156)
     adc_bits = struct.unpack_from("<h", data, 172)[0]
@@ -84,7 +70,6 @@ def _decode_preamble(data: bytes, channel: int) -> _Preamble:
     timebase = struct.unpack_from("<h", data, 324)[0]
     probe = struct.unpack_from("<f", data, 328)[0]
     source = struct.unpack_from("<h", data, 344)[0]
-    # WAVEDESC numbers inputs from zero while SCPI channels start at one.
     if source != channel - 1:
         raise SCPIError(f"Waveform descriptor did not identify channel {channel}")
     if not (0 < count <= _MAX_SAMPLES and 0 < adc_bits <= 16
@@ -94,7 +79,6 @@ def _decode_preamble(data: bytes, channel: int) -> _Preamble:
         raise SCPIError("Non-finite waveform scaling metadata")
     if min(scale, codes_per_div, interval, probe) <= 0:
         raise SCPIError("Invalid waveform scaling metadata")
-    # Apply the probe ratio to gain and offset. The origin precedes delay by five divisions.
     return _Preamble(
         count, "<i2" if adc_bits > 8 else "i1", scale / codes_per_div * probe,
         offset * probe, interval, delay - 5 * _TIMEBASE_SECONDS[timebase],
@@ -102,18 +86,12 @@ def _decode_preamble(data: bytes, channel: int) -> _Preamble:
 
 
 def _channel(channel: int) -> int:
-    """Return a one-based scope channel or raise ValueError outside integer channels 1
-    through 4.
-    """
     if type(channel) is not int or channel not in range(1, 5):
         raise ValueError("channel must be an integer from 1 to 4")
     return channel
 
 
 def _number(value: float, *, positive: bool = False) -> str:
-    """Format a finite SCPI value, raising ValueError for zero or negative values when
-    positive is required.
-    """
     if not math.isfinite(value) or (positive and value <= 0):
         requirement = "a finite positive number" if positive else "a finite number"
         raise ValueError(f"Expected {requirement}")
@@ -121,11 +99,7 @@ def _number(value: float, *, positive: bool = False) -> str:
 
 
 class SDS804XDriver:
-    """Control an SDS804X HD over TCP or USBTMC. Use exclusive access to the scope.
-
-    The driver owns one SCPI transport. Its lock serializes local callers
-    but cannot prevent another client or front-panel changes. Closing the
-    connection does not restore channel settings."""
+    """Control an SDS804X HD over TCP or USBTMC. Use exclusive access to the scope."""
 
     def __init__(
         self,
@@ -139,7 +113,7 @@ class SDS804XDriver:
         """Select an Ethernet host or a USB VISA resource. Timeout is in seconds."""
         _number(timeout, positive=True)
         self._scpi = _make_connection(host, port, timeout, socket_factory, usb_resource)
-        self._lock = Lock()  # Serialize command sequences that change shared scope state.
+        self._lock = Lock()
 
     def connect(self) -> None:
         """Open the instrument connection."""
@@ -152,12 +126,10 @@ class SDS804XDriver:
             self._scpi.close()
 
     def __enter__(self) -> "SDS804XDriver":
-        """Connect to the instrument and return this driver for the duration of the context."""
         self.connect()
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
-        """Close the driver on context exit while preserving an exception from the caller."""
         if exc_type is None:
             self.close()
         else:
@@ -174,12 +146,7 @@ class SDS804XDriver:
         volts_per_div: float | None = None, offset: float | None = None,
         probe_attenuation: float | None = None, impedance_ohm: int | None = None,
     ) -> None:
-        """Apply selected settings to a one-based analog channel.
-
-        Omitted options leave instrument settings unchanged. Supply a positive
-        probe ratio, volts per division and offset in volts. Coupling accepts
-        AC, DC or GND. Only 1 MOhm is supported when impedance is specified.
-        Validation raises ValueError before sending the command sequence."""
+        """Configure an analog channel. Scale is in volts/division and offset in volts."""
         prefix = f":CHAN{_channel(channel)}"
         commands = []
         if probe_attenuation is not None:
@@ -223,10 +190,7 @@ class SDS804XDriver:
             self._scpi.write(f":TRIG:EDGE:LEV {threshold}")
 
     def measure(self, channel: int, item: str) -> float:
-        """Enable item on channel and return its finite numeric reading.
-
-        Unknown items raise ValueError. An unavailable or malformed reading
-        raises SCPIError. Use stopped_measurements for paired retries."""
+        """Read a scalar from the scope's simple measurement subsystem."""
         source = _channel(channel)
         item = item.upper()
         if item not in _MEASUREMENTS:
@@ -244,12 +208,9 @@ class SDS804XDriver:
         return value
 
     def verify_settings(self, settings: dict) -> dict[str, str]:
-        """Return raw channel, timebase and trigger replies for the requested settings.
-
-        Accept abbreviated SCPI enums and raise SCPIError on a mismatch."""
+        """Check channel, timebase and trigger readback including abbreviated SCPI enums."""
         channel = _channel(settings["channel"])
         prefix = f"CHAN{channel}"
-        # Compare physical scale and trigger settings against the host profile.
         expected = {
             f"{prefix}:PROB": settings["probe_attenuation"],
             f"{prefix}:IMP": "ONEM",
@@ -298,7 +259,6 @@ class SDS804XDriver:
             raise ValueError("Invalid measurement retry settings")
 
         def require_stop():
-            """Raise SCPIError if the scope left STOP during the scalar measurement sequence."""
             if self._scpi.query(":TRIG:STAT?").upper() != "STOP":
                 raise SCPIError("Acquisition resumed during native measurements")
 
@@ -332,10 +292,7 @@ class SDS804XDriver:
     def read_waveform(
         self, channel: int, *, trigger_timeout: float = 10.0, max_samples: int | None = None
     ) -> Waveform:
-        """Return one channel from a single trigger within trigger_timeout seconds.
-
-        Forward max_samples to read_waveforms so the same transfer limit
-        and AcquisitionTimeout handling apply to single-channel callers."""
+        """Trigger a single acquisition and return one channel's waveform."""
         return self.read_waveforms(
             (channel,), trigger_timeout=trigger_timeout, max_samples=max_samples
         )[channel]
@@ -347,12 +304,7 @@ class SDS804XDriver:
         trigger_timeout: float = 10.0,
         max_samples: int | None = None,
     ) -> dict[int, Waveform]:
-        """Trigger once and return a channel-to-Waveform mapping for one stopped record.
-
-        Supply distinct enabled channels and a trigger_timeout in seconds.
-        max_samples limits each record before allocation. Invalid arguments
-        raise ValueError, a missed trigger raises AcquisitionTimeout and
-        inconsistent instrument state or transfer errors raise SCPIError."""
+        """Trigger once and read enabled channels from the same stopped acquisition."""
         if max_samples is not None:
             if type(max_samples) is not int or max_samples <= 0:
                 raise ValueError("max_samples must be a positive integer or None")
@@ -364,29 +316,24 @@ class SDS804XDriver:
             for channel in requested:
                 if self._scpi.query(f":CHAN{channel}:SWIT?").upper() not in {"ON", "1"}:
                     raise SCPIError(f"Enable channel {channel} before acquiring its waveform")
-            # Disable segmented acquisition so every channel refers to the same trigger.
             self._scpi.write(":ACQ:SEQ OFF")
             self._scpi.write(":ACQ:TYPE NORM")
             self._scpi.write(":TRIG:MODE SING")
             try:
                 self._wait_for_trigger(trigger_timeout)
-            # Attempt to disarm while preserving the original trigger timeout.
             except AcquisitionTimeout:
                 with suppress(SCPIError):
                     self._scpi.write(":TRIG:STOP")
                 raise
 
             self._scpi.write(":WAV:BYT LSB")
-            capture_id = uuid4().hex  # Correlates records locally, independent of the scope firmware.
+            capture_id = uuid4().hex
             records = {channel: self._fetch_waveform(channel, capture_id, max_samples=max_samples ) for channel in requested}
             if self._scpi.query(":TRIG:STAT?").upper() != "STOP":
                 raise SCPIError("Scope resumed acquisition during waveform readout")
             return records
 
     def _wait_for_trigger(self, timeout: float) -> None:
-        """Poll until STOP within timeout seconds. Raise AcquisitionTimeout at the deadline
-        or SCPIError on an unexpected state.
-        """
         deadline = time.monotonic() + timeout
         while True:
             state = self._scpi.query(":TRIG:STAT?").upper()
@@ -425,7 +372,6 @@ class SDS804XDriver:
             raise SCPIError(f"Invalid maximum waveform transfer size: {response!r}") from exc
         if max_points <= 0:
             raise SCPIError("Maximum waveform transfer size must be positive")
-        # Convert the transport byte budget to whole ADC samples.
         block_bytes = self._scpi.preferred_block_bytes
         if block_bytes is not None:
             max_points = min(max_points, block_bytes // dtype.itemsize)
@@ -440,7 +386,6 @@ class SDS804XDriver:
             if len(data) != byte_count:
                 raise SCPIError(f"Expected {byte_count} waveform bytes, received {len(data)}")
             voltage[start:start + points] = np.frombuffer(data, dtype=dtype)
-        # Apply calibration once after assembling every chunk in sample order.
         voltage *= preamble.volts_per_code
         voltage -= preamble.voltage_offset
         timestamps = np.arange(preamble.count, dtype=np.float64)
