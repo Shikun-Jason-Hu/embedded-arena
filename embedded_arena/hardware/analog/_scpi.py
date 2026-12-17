@@ -93,6 +93,7 @@ class _SCPIConnection:
 
 
 def _read_block(read_exact: Callable[[int], bytes], first: bytes, max_bytes: int) -> bytes:
+    """Read a definite-length SCPI payload, rejecting sizes above max_bytes."""
     marker = first
     # Some firmware prefixes the block with an ASCII response header.
     for _ in range(128):
@@ -103,6 +104,7 @@ def _read_block(read_exact: Callable[[int], bytes], first: bytes, max_bytes: int
         marker = read_exact(1)
     else:
         raise SCPIError("Missing SCPI binary block marker")
+    # In #<n><length>, n counts the decimal digits used to encode the byte length.
     digits = read_exact(1)
     if not b"1" <= digits <= b"9":
         raise SCPIError("Invalid SCPI binary block length field")

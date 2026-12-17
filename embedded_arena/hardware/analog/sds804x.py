@@ -61,6 +61,7 @@ class _Preamble:
 
 
 def _decode_preamble(data: bytes, channel: int) -> _Preamble:
+    """Validate WAVEDESC and derive the voltage and time scales for one channel."""
     if len(data) < 346 or not data.startswith(b"WAVEDESC"):
         raise SCPIError("Missing or truncated Siglent waveform descriptor")
     count = struct.unpack_from("<i", data, 116)[0]
@@ -70,6 +71,7 @@ def _decode_preamble(data: bytes, channel: int) -> _Preamble:
     timebase = struct.unpack_from("<h", data, 324)[0]
     probe = struct.unpack_from("<f", data, 328)[0]
     source = struct.unpack_from("<h", data, 344)[0]
+    # WAVEDESC numbers channels from zero, while SCPI starts at one.
     if source != channel - 1:
         raise SCPIError(f"Waveform descriptor did not identify channel {channel}")
     if not (0 < count <= _MAX_SAMPLES and 0 < adc_bits <= 16
@@ -79,6 +81,7 @@ def _decode_preamble(data: bytes, channel: int) -> _Preamble:
         raise SCPIError("Non-finite waveform scaling metadata")
     if min(scale, codes_per_div, interval, probe) <= 0:
         raise SCPIError("Invalid waveform scaling metadata")
+    # The first sample is five horizontal divisions before the trigger delay.
     return _Preamble(
         count, "<i2" if adc_bits > 8 else "i1", scale / codes_per_div * probe,
         offset * probe, interval, delay - 5 * _TIMEBASE_SECONDS[timebase],

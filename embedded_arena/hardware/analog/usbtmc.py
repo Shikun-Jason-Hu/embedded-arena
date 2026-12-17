@@ -129,6 +129,7 @@ class _USBTMCConnection:
             position = 0
 
             def read_exact(size: int) -> bytes:
+                """Consume one SCPI field across USB reads, retaining bytes for the next field."""
                 nonlocal position
                 end = position + size
                 while len(response) < end:
