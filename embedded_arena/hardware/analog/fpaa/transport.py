@@ -1,5 +1,5 @@
 # 12/7/26
-# Author: Aaron Wong
+# Author: Aaron Wong, Jason Hu
 """Local Raspberry Pi SPI and GPIO access for the PiKa.
 
 Encapsulates low-level BCM GPIO pin setup, hardware reset and analog master

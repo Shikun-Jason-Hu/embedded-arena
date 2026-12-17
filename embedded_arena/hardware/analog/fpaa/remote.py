@@ -1,5 +1,5 @@
 # 12/8/26
-# Author: Aaron Wong
+# Author: Aaron Wong, Jason Hu
 """Hold an exclusive PiKa programming session over an OpenSSH connection.
 
 Implements both ends of a newline-delimited JSON-over-stdio bridge so a host
