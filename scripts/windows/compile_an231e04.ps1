@@ -1,11 +1,32 @@
+<#
+ # 12/8/26
+ # Author: Aaron Wong
+.SYNOPSIS
+    Compiles a validated AN231E04 circuit request into an AHF bitstream via AD2 COM.
+
+.DESCRIPTION
+    Executes an isolated, single-shot AnadigmDesigner2 (AD2) COM compilation job:
+      1. Validates `request.json` and `profile.json` on local NTFS (rejecting OneDrive
+         reparse points, invalid schemas, altered topologies, or out-of-range params).
+      2. Launches `AnadigmDesigner2.Application`, records the spawned `AD20.exe` PID in
+         `process.json`, builds the oscillator-to-amplifier-to-IOCell circuit, and checks
+         for silent parameter coercion.
+      3. Exports a single-chip or 4-chip daisy-chained `.ahf` configuration bitstream
+         (`design.ahf`) and writes an atomic `result.json` receipt.
+      4. Tears down the COM server cleanly via `Quit(2)` (`adDoNotSaveChanges`) and a
+         PID-scoped watchdog so zero `AD20.exe` processes remain.
+#>
+
 param(
     [Parameter(Mandatory, Position=0)][string]$JobDirectory,
     [Parameter(Mandatory, Position=1)][string]$ProfilePath
 )
 
+# Fail fast on unexpected errors and enforce strict variable/property checks.
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
+# Size limits and target hardware/backend invariants.
 $MaxJsonBytes = 16384
 $MaxAhfBytes  = 16384
 $ExpectedTarget = "AN231E04"
@@ -13,6 +34,10 @@ $ExpectedBackend = "ad2-com"
 $OutputAhfName = "design.ahf"
 
 function Write-Utf8NoBom {
+    <#
+    .SYNOPSIS
+        Writes text to disk using UTF-8 encoding without a byte-order mark (BOM).
+    #>
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][string]$Content
@@ -22,6 +47,13 @@ function Write-Utf8NoBom {
 }
 
 function Write-AtomicJson {
+    <#
+    .SYNOPSIS
+        Serializes an object to JSON and atomically renames it into place.
+    .DESCRIPTION
+        Writes to a temporary GUID-named file in the target directory first, then
+        replaces `TargetPath` via `Move-Item -Force` so readers never observe partial files.
+    #>
     param(
         [Parameter(Mandatory)][string]$TargetPath,
         [Parameter(Mandatory)]$Object
@@ -34,6 +66,10 @@ function Write-AtomicJson {
 }
 
 function Get-Sha256Hex {
+    <#
+    .SYNOPSIS
+        Computes a lowercase hexadecimal SHA-256 digest for a byte array.
+    #>
     param([Parameter(Mandatory)][byte[]]$Bytes)
     $sha = [System.Security.Cryptography.SHA256]::Create()
     try {
@@ -45,19 +81,31 @@ function Get-Sha256Hex {
 }
 
 function Close-Ad2Instance {
+    <#
+    .SYNOPSIS
+        Shuts down an AnadigmDesigner2 COM instance without blocking on save prompts.
+    .DESCRIPTION
+        Marks the active document clean (`Saved = $true`), calls `Quit(2)`
+        (`adDoNotSaveChanges`), releases the COM RCW, and ensures the job-owned
+        `AD20.exe` process exits via both a background watchdog and direct termination.
+    #>
     param(
         [object]$App,
         [Nullable[int]]$PidToKill
     )
+    # Suppress non-terminating errors (e.g., RPC disconnect during Quit) during teardown.
     $prevEap = $ErrorActionPreference
     $ErrorActionPreference = "Continue"
     try {
+        # Schedule a detached ~3s watchdog to force-kill the process tree if Quit() hangs.
         if ($null -ne $PidToKill) {
             Start-Process -FilePath "cmd.exe" -WindowStyle Hidden -ArgumentList @(
                 "/c",
                 "ping -n 4 127.0.0.1 >nul & taskkill /F /T /PID $PidToKill >nul 2>&1"
             ) | Out-Null
         }
+
+        # Clear dirty flag, invoke silent exit, and release the COM wrapper.
         if ($null -ne $App) {
             try { $App.Document.Saved = $true } catch {}
             try {
@@ -67,6 +115,8 @@ function Close-Ad2Instance {
             }
             try { [void][System.Runtime.InteropServices.Marshal]::FinalReleaseComObject($App) } catch {}
         }
+
+        # Synchronously reap the owned AD20.exe PID if it is still running after Quit().
         if ($null -ne $PidToKill) {
             $p = Get-Process -Id $PidToKill -ErrorAction SilentlyContinue
             if ($null -ne $p) {
@@ -85,6 +135,10 @@ function Close-Ad2Instance {
 }
 
 function Assert-PlainLocalFile {
+    <#
+    .SYNOPSIS
+        Verifies that a file exists, is not a reparse point/OneDrive link, and fits size limits.
+    #>
     param(
         [Parameter(Mandatory)][string]$Path,
         [Parameter(Mandatory)][int]$MaxBytes,
@@ -103,6 +157,10 @@ function Assert-PlainLocalFile {
 }
 
 function Get-ComItemByName {
+    <#
+    .SYNOPSIS
+        Looks up a named object in an AD2 COM collection via enumeration or 0/1-based indexing.
+    #>
     param(
         [Parameter(Mandatory)]$Collection,
         [Parameter(Mandatory)][string]$Name
@@ -127,6 +185,10 @@ function Get-ComItemByName {
 }
 
 function New-Diagnostic {
+    <#
+    .SYNOPSIS
+        Constructs a bounded diagnostic entry for the JSON compilation receipt.
+    #>
     param(
         [string]$Code,
         [string]$Message,
@@ -140,6 +202,7 @@ function New-Diagnostic {
     }
 }
 
+# Receipt state and COM handles initialized prior to the guarded try/catch/finally block.
 $status = "error"
 $buildString = "unknown"
 $requestId = ""
@@ -157,6 +220,7 @@ $chip = $null
 $camInstances = @{}
 
 try {
+    # 1. Verify the job directory exists on local NTFS (not a OneDrive/cloud reparse point).
     if (-not (Test-Path -LiteralPath $JobDirectory -PathType Container)) {
         throw [System.IO.DirectoryNotFoundException]::new("JobDirectory missing: $JobDirectory")
     }
@@ -169,6 +233,7 @@ try {
     $processPath = Join-Path $JobDirectory "process.json"
     $ahfOutPath  = Join-Path $JobDirectory $OutputAhfName
 
+    # 2. Load and validate request.json and profile.json headers and target metadata.
     Assert-PlainLocalFile -Path $requestPath -MaxBytes $MaxJsonBytes -Label "request.json"
     Assert-PlainLocalFile -Path $ProfilePath -MaxBytes $MaxJsonBytes -Label "profile.json"
 
@@ -189,7 +254,7 @@ try {
     $buildString = [string]$ad2Cfg.build
     if ([string]$ad2Cfg.chip_name -ne $ExpectedTarget) { throw "Profile chip_name must be $ExpectedTarget" }
 
-    # Validate candidate circuit structure and bounds before opening COM
+    # 3. Validate candidate circuit topology, types, and parameter ranges before starting COM.
     $circuit = $req.circuit
     if ($null -eq $circuit -or $circuit.schema_version -ne 1) {
         $status = "rejected"
@@ -214,6 +279,7 @@ try {
         throw "Candidate rejected"
     }
 
+    # Ensure both frequency_setting and gain_setting are finite numbers (not booleans/strings).
     $freqVal = $mods[0].params.frequency_setting
     $gainVal = $mods[1].params.gain_setting
     if ($freqVal -is [bool] -or -not ($freqVal -is [ValueType])) {
@@ -227,6 +293,7 @@ try {
         throw "Candidate rejected"
     }
 
+    # Enforce profile min/max parameter bounds.
     $freqNum = [double]$freqVal
     $gainNum = [double]$gainVal
     if ([double]::IsNaN($freqNum) -or [double]::IsInfinity($freqNum) -or
@@ -242,7 +309,7 @@ try {
         throw "Candidate rejected"
     }
 
-    # Record wrapper process identity before activating COM
+    # 4. Record wrapper PID before activating COM so callers can track/recover hung jobs.
     $procRecord = [ordered]@{
         wrapper_pid    = $PID
         started_at_utc = [DateTime]::UtcNow.ToString("o")
@@ -250,7 +317,7 @@ try {
     }
     Write-AtomicJson -TargetPath $processPath -Object $procRecord
 
-    # Activate AnadigmDesigner2 COM and record job-owned AD0/AD20 process PID
+    # 5. Launch AnadigmDesigner2 COM, capture the owned AD20.exe PID, and open a new workspace.
     $currentStage = "COM:Application"
     $beforeAd2Pids = @(Get-Process -Name AD0,AD20 -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Id)
     $ad2App = New-Object -ComObject AnadigmDesigner2.Application
@@ -267,10 +334,11 @@ try {
         throw "AnadigmDesigner2.Application.Workspace is null after OpenNew()"
     }
 
+    # 6. Instantiate the primary AN231E04 chip and place/configure osc and amp CAMs.
     $currentStage = "COM:Chips.Add"
     $chip = $workspace.Chips.Add([int]$ad2Cfg.chip_type)
 
-    # Instantiate osc and amp CAMs and apply scalar parameters with coercion check
+    # Place oscillator CAM, apply frequency_setting, and reject if AD2 coerces beyond tolerance.
     $currentStage = "COM:Add_osc"
     $oscCam = $chip.Cams.Add([string]$ad2Cfg.osc.library_key)
     $camInstances["osc"] = $oscCam
@@ -284,6 +352,7 @@ try {
         throw "Candidate rejected"
     }
 
+    # Place amplifier CAM, apply gain_setting, and reject if AD2 coerces beyond tolerance.
     $currentStage = "COM:Add_amp"
     $ampCam = $chip.Cams.Add([string]$ad2Cfg.amp.library_key)
     $camInstances["amp"] = $ampCam
@@ -297,7 +366,7 @@ try {
         throw "Candidate rejected"
     }
 
-    # Bind CAM clocks to chip clocks per profile.ad2.clock_bindings
+    # 7. Configure chip clock frequencies/dividers and bind CAM clocks per profile.
     $currentStage = "COM:ClockBindings"
     foreach ($binding in @($ad2Cfg.clock_bindings)) {
         $targetCam = $camInstances[[string]$binding.cam_id]
@@ -312,7 +381,7 @@ try {
         $camClk.ChipClock = $chipClk
     }
 
-    # Route osc.out -> amp.in
+    # 8. Wire osc.out -> amp.in and verify the connection succeeded.
     $currentStage = "COM:Wire_osc_to_amp"
     $oscOut = Get-ComItemByName -Collection $oscCam.Contacts -Name ([string]$ad2Cfg.osc.out_contact)
     $ampIn  = Get-ComItemByName -Collection $ampCam.Contacts -Name ([string]$ad2Cfg.amp.in_contact)
@@ -323,7 +392,7 @@ try {
         throw "Candidate rejected"
     }
 
-    # Configure IOCell output mode BEFORE resolving its Contacts, then wire amp.out -> IOCell.In
+    # 9. Set IOCell to Output mode before resolving its contacts, then wire amp.out -> IOCell.
     $currentStage = "COM:Wire_amp_to_output"
     $ampOut = Get-ComItemByName -Collection $ampCam.Contacts -Name ([string]$ad2Cfg.amp.out_contact)
     $ioCell = Get-ComItemByName -Collection $chip.IOCells -Name ([string]$ad2Cfg.output.cell)
@@ -343,7 +412,7 @@ try {
         throw "Candidate rejected"
     }
 
-    # Export primary AN231E04 AHF (chained across quad-FPAA daisy chain when daisy_chain_chips > 1)
+    # 10. Export the primary AN231E04 AHF bitstream (chaining 4 chips for the PiKa HAT).
     $currentStage = "COM:WriteConfigData"
     if (Test-Path -LiteralPath $ahfOutPath) { Remove-Item -LiteralPath $ahfOutPath -Force }
     $chainChips = 4
@@ -351,8 +420,12 @@ try {
         $chainChips = [int]$ad2Cfg.daisy_chain_chips
     }
     if ($chainChips -le 1) {
+        # Single-chip mode: write Chip 1 configuration directly.
         $chip.WriteConfigData($ahfOutPath, 0)
     } else {
+        # Multi-chip daisy-chain mode: keep Chip 1 header (bytes 0..3) and body, strip
+        # trailing "00", append passthrough payloads (bytes 4..end-1) for chips 2..N,
+        # and terminate the combined stream with a single "00" end-of-stream byte.
         $c1Tmp = Join-Path $JobDirectory ".tmp_chip1.ahf"
         $chip.WriteConfigData($c1Tmp, 0)
         $c1Lines = @(Get-Content -LiteralPath $c1Tmp -Encoding ASCII)
@@ -381,6 +454,7 @@ try {
         Write-Utf8NoBom -Path $ahfOutPath -Content (($chainedLines -join "`r`n") + "`r`n")
     }
 
+    # 11. Verify the exported AHF file and record its byte size and SHA-256 digest.
     Assert-PlainLocalFile -Path $ahfOutPath -MaxBytes $MaxAhfBytes -Label $OutputAhfName
     $ahfBytes = [System.IO.File]::ReadAllBytes($ahfOutPath)
     $ahfSha   = Get-Sha256Hex -Bytes $ahfBytes
@@ -393,11 +467,14 @@ try {
         sha256     = $ahfSha
     }
 } catch {
+    # Record runtime/COM exceptions unless the candidate was already cleanly rejected.
     if ($status -ne "rejected") {
         $status = "error"
         $diagnostics += (New-Diagnostic -Code "com_or_runtime_error" -Message "[$currentStage] $($_.Exception.Message)")
     }
 } finally {
+    # Release all child COM references (skipping Workspace.Clear to avoid save dialogs),
+    # shut down AD2 cleanly via Close-Ad2Instance, and collect finalizers.
     $camInstances.Clear()
     $oscCam = $null; $ampCam = $null; $oscParam = $null; $ampParam = $null
     $oscOut = $null; $ampIn = $null; $ampOut = $null; $ioCell = $null; $ioIn = $null; $modeOpt = $null
@@ -409,12 +486,14 @@ try {
     [System.GC]::WaitForPendingFinalizers()
 }
 
+# Surface any post-run COM cleanup failure in the receipt.
 if ($cleanupFailed) {
     $status = "error"
     $artifact = $null
     $diagnostics += (New-Diagnostic -Code "com_cleanup_failed" -Message $cleanupDiagnostic)
 }
 
+# Assemble and atomically write result.json for the Python caller.
 $receiptObj = [ordered]@{
     schema_version = 1
     request_id     = $requestId

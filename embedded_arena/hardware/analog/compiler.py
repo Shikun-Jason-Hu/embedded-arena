@@ -1,4 +1,17 @@
-"""WSL-to-Windows compiler boundary for the AN231E04 oscillator demo."""
+# 12/9/26
+# Author: Aaron Wong
+"""WSL-to-Windows compiler boundary for the AN231E04 oscillator demo.
+
+Manages the host-side compilation lifecycle across the WSL-to-Windows boundary:
+  1. Canonicalizes circuit JSON payloads and computes deterministic SHA-256 hashes.
+  2. Acquires an exclusive file lock (`fcntl.flock`) and writes a crash-recovery
+     marker (`recovery-required.json`) before invoking Windows PowerShell.
+  3. Runs `compile_an231e04.ps1` inside an isolated NTFS job directory to drive
+     `AnadigmDesigner2.Application` COM automation and export `design.ahf`.
+  4. Validates the returned `result.json` receipt, verifies `design.ahf` size,
+     SHA-256 digest, and AHF bitstream framing, and atomically publishes the
+     compiled `.ahf` artifact to the caller's requested destination.
+"""
 
 from __future__ import annotations
 
@@ -21,6 +34,7 @@ from .fpaa.ahf import read_ahf
 from .fpaa.exceptions import AHFError
 from .fpaa.transport import MAX_TRANSFER_BYTES
 
+# Hard upper bounds and expected invariants enforced on compiler inputs/outputs.
 MAX_RECEIPT_BYTES = 16 * 1024
 MAX_AHF_FILE_BYTES = 16 * 1024
 MAX_DIAGNOSTICS = 8
@@ -41,7 +55,14 @@ class CompiledAHF:
 
 @dataclasses.dataclass
 class CompileFailure(Exception):
-    """Structured compiler or interop failure."""
+    """Structured compiler or interop failure.
+
+    Attributes:
+        code: Machine-readable error category (e.g. `compiler_timeout`, `out_of_bounds`).
+        message: Human-readable explanation of the failure.
+        candidate_error: True when the circuit itself was rejected (clearing recovery locks).
+        receipt: Parsed `result.json` payload if the backend produced one before failing.
+    """
 
     code: str
     message: str
@@ -50,10 +71,16 @@ class CompileFailure(Exception):
     worker_completed: bool = False
 
     def __str__(self) -> str:
+        """Format the exception as `<code>: <message>`."""
         return f"{self.code}: {self.message}"
 
 
 def _canonical_circuit_bytes(circuit: dict[str, Any]) -> bytes:
+    """Serialize a circuit dictionary into deterministic, sorted ASCII JSON bytes.
+
+    Rejects non-dict roots and NaN/Infinity floats so identical circuits always
+    produce the exact same SHA-256 digest across runs.
+    """
     if not isinstance(circuit, dict):
         raise ValueError("circuit must be a JSON object")
     try:
@@ -70,7 +97,11 @@ def _canonical_circuit_bytes(circuit: dict[str, Any]) -> bytes:
 
 
 def make_request(circuit: dict[str, Any], *, profile_id: str) -> dict[str, Any]:
-    """Build a canonical compiler request.json payload from a validated circuit."""
+    """Build a canonical compiler `request.json` payload from a validated circuit.
+
+    Assigns a fresh UUID `request_id` and embeds the SHA-256 hash of the canonical
+    circuit JSON so `verify_export()` can detect stale or mismatched receipts.
+    """
     if not isinstance(profile_id, str) or not profile_id.strip():
         raise ValueError("profile_id must be a non-empty string")
     canonical_bytes = _canonical_circuit_bytes(circuit)
@@ -87,7 +118,11 @@ def make_request(circuit: dict[str, Any], *, profile_id: str) -> dict[str, Any]:
 
 
 def windows_path(path: Path) -> str:
-    """Translate an existing WSL path into a Windows drive path via wslpath -w."""
+    """Translate an existing WSL path into a Windows drive path via `wslpath -w`.
+
+    Resolves symlinks strictly before calling `wslpath` and verifies that the
+    returned string starts with a valid Windows drive prefix (e.g. `C:\\...`).
+    """
     try:
         resolved = Path(path).resolve(strict=True)
     except OSError as exc:
@@ -115,11 +150,13 @@ def windows_path(path: Path) -> str:
 
 
 def _read_bounded_regular_file(path: Path, *, max_bytes: int, label: str, code: str) -> bytes:
+    """Read a regular, non-symlink file up to `max_bytes` or raise `CompileFailure`."""
     try:
         st = os.lstat(path)
     except OSError as exc:
         raise CompileFailure(code, f"Missing {label}: {path.name}") from exc
 
+    # Reject symlinks, directories, FIFOs, and oversized files before reading.
     if stat.S_ISLNK(st.st_mode) or not stat.S_ISREG(st.st_mode):
         raise CompileFailure(code, f"{label} is not a regular file: {path.name}")
     if st.st_size > max_bytes:
@@ -133,6 +170,7 @@ def _read_bounded_regular_file(path: Path, *, max_bytes: int, label: str, code: 
 
 
 def _sanitize_diagnostics(raw_diags: Any) -> list[dict[str, Any]]:
+    """Validate and bound diagnostic entries returned in `result.json`."""
     if not isinstance(raw_diags, list):
         raise CompileFailure("malformed_receipt", "diagnostics must be a list")
     cleaned: list[dict[str, Any]] = []
@@ -158,7 +196,13 @@ def verify_export(
     *,
     expected_build: str,
 ) -> tuple[dict[str, Any], bytes]:
-    """Validate result.json and design.ahf in job_dir after normal compiler exit."""
+    """Validate `result.json` and `design.ahf` in `job_dir` after normal compiler exit.
+
+    Checks schema version, request/circuit/profile binding, AD2 backend/build
+    identity, receipt status (`ok` vs `rejected` vs `error`), AHF byte count,
+    SHA-256 integrity, and structural AHF decoding via `read_ahf()`.
+    """
+    # 1. Read and parse the bounded result.json receipt.
     result_path = job_dir / "result.json"
     raw_receipt = _read_bounded_regular_file(
         result_path, max_bytes=MAX_RECEIPT_BYTES, label="result.json", code="malformed_receipt"
@@ -171,6 +215,7 @@ def verify_export(
     if not isinstance(receipt, dict):
         raise CompileFailure("malformed_receipt", "result.json root must be a JSON object")
 
+    # 2. Verify receipt correlation IDs and compiler backend/build metadata.
     if receipt.get("schema_version") != 1:
         raise CompileFailure("malformed_receipt", "Unsupported result.json schema_version")
     if receipt.get("request_id") != request.get("request_id"):
@@ -196,6 +241,7 @@ def verify_export(
             receipt=receipt,
         )
 
+    # 3. Inspect compilation status and distinguish candidate rejections from backend faults.
     diagnostics = _sanitize_diagnostics(receipt.get("diagnostics", []))
     receipt["diagnostics"] = diagnostics
 
@@ -220,6 +266,7 @@ def verify_export(
     if status != "ok":
         raise CompileFailure("malformed_receipt", f"Unknown receipt status: {status!r}", receipt=receipt)
 
+    # 4. Validate artifact metadata fields declared in the `ok` receipt.
     artifact = receipt.get("artifact")
     if not isinstance(artifact, dict):
         raise CompileFailure("malformed_receipt", "Missing artifact metadata in ok receipt", receipt=receipt)
@@ -235,6 +282,7 @@ def verify_export(
     if not isinstance(expected_sha, str) or len(expected_sha) != 64:
         raise CompileFailure("malformed_receipt", "Invalid artifact sha256", receipt=receipt)
 
+    # 5. Ensure design.ahf resides inside job_dir and matches exact byte length and SHA-256.
     ahf_path = job_dir / EXPECTED_AHF_FILENAME
     try:
         resolved_job = job_dir.resolve(strict=True)
@@ -261,6 +309,7 @@ def verify_export(
             receipt=receipt,
         )
 
+    # 6. Parse the AHF bitstream to confirm valid AN231E04 framing and transfer size limits.
     try:
         decoded_config = read_ahf(ahf_path)
     except AHFError as exc:
@@ -277,6 +326,7 @@ def verify_export(
 
 
 def _default_state_dir() -> Path:
+    """Return the XDG state directory used for compiler lock and recovery markers."""
     xdg = os.environ.get("XDG_STATE_HOME", "").strip()
     base = Path(xdg) if xdg else Path.home() / ".local" / "state"
     return base / "embedded-arena" / "analog-demo"
@@ -284,6 +334,7 @@ def _default_state_dir() -> Path:
 
 @contextlib.contextmanager
 def _exclusive_compiler_lock(lock_path: Path):
+    """Serialize AD2 COM compiler invocations across processes using `fcntl.flock`."""
     lock_path.parent.mkdir(parents=True, exist_ok=True)
     fd = os.open(lock_path, os.O_CREAT | os.O_RDWR, 0o600)
     try:
@@ -297,6 +348,7 @@ def _exclusive_compiler_lock(lock_path: Path):
 
 
 def _atomic_write_bytes(destination: Path, data: bytes) -> None:
+    """Write `data` to a temporary file, fsync, and atomically replace `destination`."""
     destination.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(prefix=f".{destination.name}.", dir=str(destination.parent))
     tmp_path = Path(tmp_name)
@@ -324,7 +376,14 @@ def compile_circuit(
     timeout_s: float = 60.0,
     state_dir: Path | None = None,
 ) -> CompiledAHF:
-    """Compile a canonical request via Windows PowerShell + AD2 COM and publish design.ahf."""
+    """Compile a canonical request via Windows PowerShell + AD2 COM and publish `design.ahf`.
+
+    Serializes access to AnadigmDesigner2 COM, guards against unclean prior runs
+    via `recovery-required.json`, executes `compile_an231e04.ps1` inside a temporary
+    job directory under `job_root`, verifies the exported `.ahf` artifact, and
+    publishes it atomically to `destination`.
+    """
+    # 1. Verify required host-side compiler script, profile, and PowerShell binary exist.
     if not script.is_file():
         raise CompileFailure("setup_error", f"Compiler script not found: {script}")
     if not profile_path.is_file():
@@ -336,6 +395,7 @@ def compile_circuit(
     lock_path = state_root / "compiler.lock"
     recovery_marker = state_root / "recovery-required.json"
 
+    # 2. Acquire exclusive compiler lock and refuse to run if an unrecovered crash marker exists.
     with _exclusive_compiler_lock(lock_path):
         if recovery_marker.exists():
             raise CompileFailure(
@@ -343,6 +403,7 @@ def compile_circuit(
                 f"Outstanding compiler recovery marker present at {recovery_marker}",
             )
 
+        # 3. Create an isolated NTFS job directory and stage request.json + profile.json.
         job_root.mkdir(parents=True, exist_ok=True)
         job_dir = Path(tempfile.mkdtemp(prefix=f"ad2job_{request['request_id']}_", dir=str(job_root)))
         cleanup_job = False
@@ -356,11 +417,13 @@ def compile_circuit(
             )
             shutil.copyfile(profile_path, prof_copy)
 
+            # Translate WSL paths into native Windows paths for PowerShell arguments.
             script_win = windows_path(script)
             job_win = windows_path(job_dir)
             profile_win = windows_path(prof_copy)
             ps_win = windows_path(powershell)
 
+            # 4. Write recovery-required.json before launching AD2 COM; cleared only on clean exit.
             marker_payload = {
                 "request_id": request.get("request_id"),
                 "job_dir": str(job_dir),
@@ -372,6 +435,7 @@ def compile_circuit(
                 json.dumps(marker_payload, indent=2).encode("utf-8"),
             )
 
+            # 5. Invoke the PowerShell AD2 COM compiler worker with stdout/stderr capture and timeout.
             stdout_log = job_dir / "stdout.log"
             stderr_log = job_dir / "stderr.log"
             with stdout_log.open("wb") as out_fh, stderr_log.open("wb") as err_fh:
@@ -425,6 +489,7 @@ def compile_circuit(
                     f"Compiler exited with status {proc.returncode} (recovery marker retained)",
                 )
 
+            # 6. Verify result.json + design.ahf, publish the output file, and clear recovery state.
             receipt, ahf_bytes = verify_export(job_dir, request, expected_build=expected_build)
             _atomic_write_bytes(destination, ahf_bytes)
             with contextlib.suppress(OSError):
@@ -440,6 +505,8 @@ def compile_circuit(
                 cleanup_job = exc.candidate_error  # Keep backend error logs for diagnosis.
             raise
         finally:
+            # Remove temporary job artifacts if compilation succeeded or rejected cleanly;
+            # retain job_dir on crashes/timeouts for post-mortem inspection.
             if cleanup_job:
                 shutil.rmtree(job_dir, ignore_errors=True)
 

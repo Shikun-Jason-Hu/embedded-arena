@@ -1,4 +1,14 @@
-"""Stateful Python wrapper around AnadigmDesigner2.Application COM automation."""
+# 12/9/26
+# Author: Aaron Wong
+"""Stateful Python wrapper around AnadigmDesigner2.Application COM automation.
+
+Supports two execution modes transparently:
+  1. Native Windows (`sys.platform == "win32"`): Drives the COM server directly
+     in-process via `pywin32` (`pythoncom` + `win32com.client`).
+  2. WSL / Linux: Spawns a persistent Windows PowerShell JSON-RPC bridge
+     (`ad2_session_server.ps1`) over STDIN/STDOUT pipes so Linux callers can
+     build, wire, inspect, and export AN231E04 FPAA designs without leaving WSL.
+"""
 
 from __future__ import annotations
 
@@ -9,22 +19,29 @@ import sys
 from pathlib import Path
 from typing import Any
 
+# Default WSL-accessible paths to Windows PowerShell and the persistent COM server script.
 DEFAULT_POWERSHELL = "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe"
 DEFAULT_SERVER_SCRIPT = "/mnt/c/ad2_worker/ad2_session_server.ps1"
 
 
 class AD2ComError(RuntimeError):
-    """Raised when an AnadigmDesigner2 COM call or parameter check fails."""
+    """Raised when an AnadigmDesigner2 COM call, RPC transport, or parameter check fails."""
 
 
 def _iter_com_collection(collection: Any):
-    """Iterate 1-based or 0-based COM collections safely in pywin32."""
+    """Iterate 1-based or 0-based COM collections safely in pywin32.
+
+    AnadigmDesigner2 exposes several COM collections that either fail standard
+    Python `IDispatch` iteration or use 1-based `.Item(idx)` indexing. This
+    generator tries standard iteration first and falls back to indexed lookup.
+    """
     try:
         for item in collection:
             yield item
         return
     except Exception:
         pass
+
     count = int(collection.Count)
     for idx in range(1, count + 1):
         try:
@@ -34,6 +51,7 @@ def _iter_com_collection(collection: Any):
 
 
 def _get_com_by_name(collection: Any, name: str) -> Any:
+    """Look up a named object inside an AD2 COM collection or raise AD2ComError."""
     for item in _iter_com_collection(collection):
         if str(item.Name) == name:
             return item
@@ -41,8 +59,14 @@ def _get_com_by_name(collection: Any, name: str) -> Any:
 
 
 class AD2ComWrapper:
-    """High-level wrapper over AnadigmDesigner2.Application COM automation."""
+    """High-level stateful wrapper over AnadigmDesigner2.Application COM automation.
 
+    Provides context-manager lifecycle management (`with AD2ComWrapper() as ad2:`),
+    chip/CAM instantiation, parameter coercion checks, clock configuration,
+    contact wiring, introspection, and single- or multi-chip AHF export.
+    """
+
+    # AD2 device family code for the Anadigm AN231E04 dynamically reconfigurable FPAA.
     AN231E04_CHIP_CODE = 9
 
     def __init__(
@@ -52,12 +76,20 @@ class AD2ComWrapper:
         server_script: str = DEFAULT_SERVER_SCRIPT,
         rpc_timeout: float = 15.0,
     ) -> None:
+        """Initialize wrapper configuration and empty COM/subprocess session handles.
+
+        Args:
+            powershell_bin: Path to `powershell.exe` when running under WSL.
+            server_script: Path to `ad2_session_server.ps1` on local Windows NTFS.
+            rpc_timeout: Maximum seconds to wait for each JSON-RPC response from AD2.
+        """
         self._is_windows = sys.platform == "win32"
         self._powershell_bin = powershell_bin
         self._server_script = server_script
         self._rpc_timeout = rpc_timeout
         self._proc: subprocess.Popen[str] | None = None
 
+        # Native Windows pywin32 COM state (unused when bridging through PowerShell).
         self._pythoncom: Any = None
         self._app: Any = None
         self._doc: Any = None
@@ -66,29 +98,34 @@ class AD2ComWrapper:
         self._cams: dict[str, Any] = {}
 
     def __enter__(self) -> "AD2ComWrapper":
+        """Enter context manager by establishing the AD2 COM session."""
         self.Connect()
         return self
 
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
+        """Exit context manager and guarantee clean AD2 shutdown."""
         self.Close()
 
     def Connect(self) -> None:
-        """Instantiate AnadigmDesigner2.Application."""
+        """Instantiate AnadigmDesigner2.Application directly or via the WSL RPC bridge."""
         if self._is_windows:
             import pythoncom
             import win32com.client
 
+            # Initialize the COM apartment on the calling thread and dispatch AD2.
             self._pythoncom = pythoncom
             self._pythoncom.CoInitialize()
             self._app = win32com.client.Dispatch("AnadigmDesigner2.Application")
             return
 
+        # Under WSL, verify both powershell.exe and the local NTFS server script exist.
         if not Path(self._powershell_bin).is_file():
             raise AD2ComError(f"Windows powershell.exe not found at {self._powershell_bin}")
         server_path = Path(self._server_script)
         if not server_path.is_file():
             raise AD2ComError(f"PowerShell COM server script not found at {server_path}")
 
+        # Launch the persistent PowerShell COM server with line-buffered UTF-8 pipes.
         win_script = self._to_windows_path(server_path)
         self._proc = subprocess.Popen(
             [
@@ -111,7 +148,7 @@ class AD2ComWrapper:
         self._rpc("Connect")
 
     def Create_design(self) -> None:
-        """Open a new blank AnadigmDesigner2 document and workspace."""
+        """Open a new blank AnadigmDesigner2 schematic document and workspace."""
         if self._is_windows:
             self._doc = self._app.Document
             self._doc.OpenNew()
@@ -120,14 +157,19 @@ class AD2ComWrapper:
         self._rpc("Create_design")
 
     def Create_chip(self, chip_type: int = AN231E04_CHIP_CODE) -> None:
-        """Add the target FPAA chip (default 9 = AN231E04) to the workspace."""
+        """Add the target FPAA chip (default `9` = AN231E04) to the active workspace."""
         if self._is_windows:
             self._chip = self._workspace.Chips.Add(int(chip_type))
             return
         self._rpc("Create_chip", chip_type=int(chip_type))
 
     def Add_cam(self, cam_name: str, alias: str | None = None) -> str:
-        """Instantiate a CAM module ('library\\\\name') on the chip and return its lookup key."""
+        """Instantiate a CAM module (`library\\\\name`) on the chip and return its lookup key.
+
+        Args:
+            cam_name: Fully qualified AD2 library CAM identifier (e.g. `Oscillator\\OscillatorSine`).
+            alias: Optional short handle (e.g. `"osc"`) used in subsequent parameter/wiring calls.
+        """
         key = alias or cam_name
         if self._is_windows:
             cam_obj = self._chip.Cams.Add(cam_name)
@@ -143,7 +185,11 @@ class AD2ComWrapper:
         *,
         tolerance: float | None = 1e-6,
     ) -> float:
-        """Set a CAM parameter and verify AD2 did not silently coerce it."""
+        """Set a numeric CAM parameter and verify AD2 did not silently coerce it.
+
+        AD2 frequently snaps out-of-range or unachievable clock-ratio values to the
+        nearest realizable value; readback validation catches silent quantization.
+        """
         target = float(value)
         if self._is_windows:
             param_obj = _get_com_by_name(self._cams[cam].Parameters, param_name)
@@ -166,7 +212,7 @@ class AD2ComWrapper:
         frequency: float | None = None,
         divider: int | None = None,
     ) -> dict[str, Any]:
-        """Configure a chip clock by frequency, divider, or property dict."""
+        """Configure a chip clock domain by frequency, divider, or property dict."""
         if self._is_windows:
             clk = _get_com_by_name(self._chip.Clocks, clock_name)
             if frequency is not None:
@@ -197,7 +243,7 @@ class AD2ComWrapper:
         dst_cam: str,
         dst_contact: str,
     ) -> bool:
-        """Connect an output contact on src_cam to an input contact on dst_cam."""
+        """Connect an output contact on `src_cam` to an input contact on `dst_cam`."""
         if self._is_windows:
             c1 = _get_com_by_name(self._cams[src_cam].Contacts, src_contact)
             c2 = _get_com_by_name(self._cams[dst_cam].Contacts, dst_contact)
@@ -214,19 +260,29 @@ class AD2ComWrapper:
         )
 
     def Export_ahf(self, output_path: str | Path, daisy_chain_chips: int = 4) -> Path:
-        """Export the AN231E04 AHF configuration (default 4-chip PiKa daisy chain)."""
+        """Export the AN231E04 AHF bitstream (default 4-chip PiKa HAT daisy chain).
+
+        When `daisy_chain_chips > 1`, Chip 1's configuration frame is combined with
+        passthrough frames from `daisy_chain_chips - 1` auxiliary chips (retaining
+        Chip 1's 4-byte header, stripping intermediate `"00"` terminators, and
+        appending a single `"00"` end-of-stream marker) so all 4 devices on the
+        PiKa board shift and assert `ACTIVATE` together.
+        """
         chain_len = int(daisy_chain_chips)
         if chain_len < 1:
             raise ValueError("daisy_chain_chips must be >= 1")
         out = Path(output_path)
         out.parent.mkdir(parents=True, exist_ok=True)
+
         if self._is_windows:
             win_out = str(out.resolve())
             if out.exists():
                 out.unlink()
             if chain_len == 1:
+                # Single-chip export directly from the primary chip.
                 self._chip.WriteConfigData(win_out, 0)
             else:
+                # Export Chip 1, append passthrough payloads for chips 2..N, and terminate with "00".
                 c1_tmp = out.with_suffix(".tmp1.ahf")
                 self._chip.WriteConfigData(str(c1_tmp.resolve()), 0)
                 c1_lines = c1_tmp.read_text(encoding="ascii").splitlines()
@@ -245,6 +301,7 @@ class AD2ComWrapper:
                 raise AD2ComError(f"WriteConfigData produced no output at {out}")
             return out
 
+        # Delegate AHF generation and daisy-chain assembly to the PowerShell server.
         win_out = self._to_windows_path(out)
         self._rpc("Export_ahf", output_path=win_out, daisy_chain_chips=chain_len)
         if not out.is_file() or out.stat().st_size == 0:
@@ -252,15 +309,17 @@ class AD2ComWrapper:
         return out
 
     def Close(self) -> None:
-        """Clear the workspace and shut down AnadigmDesigner2 cleanly."""
+        """Release COM references and shut down AnadigmDesigner2 without save prompts."""
         if self._is_windows:
             try:
+                # Drop child references without calling Workspace.Clear() (which can trigger save dialogs).
                 self._cams.clear()
                 self._chip = None
                 self._workspace = None
                 self._doc = None
                 if self._app is not None:
                     try:
+                        # Quit(2) passes adDoNotSaveChanges so AD2 exits immediately without modal prompts.
                         self._app.Quit(2)
                     except Exception:
                         self._app.Quit()
@@ -270,6 +329,7 @@ class AD2ComWrapper:
                     self._pythoncom.CoUninitialize()
             return
 
+        # In WSL bridge mode, instruct the PowerShell server to close AD2 and exit, then reap pipes.
         if self._proc is not None:
             try:
                 if self._proc.poll() is None:
@@ -291,7 +351,7 @@ class AD2ComWrapper:
                 self._proc = None
 
     def List_available_cams(self) -> list[str]:
-        """Return all installed CAM library identifiers in 'library\\\\name' format."""
+        """Return all installed CAM library identifiers in `library\\\\name` format."""
         if self._is_windows:
             out: list[str] = []
             for lib in _iter_com_collection(self._app.CamLibraries):
@@ -341,6 +401,7 @@ class AD2ComWrapper:
             return [result]
         return list(result) if isinstance(result, list) else []
 
+    # Snake_case and PascalCase method aliases for caller convenience.
     connect = Connect
     create_design = Create_design
     create_chip = Create_chip
@@ -358,12 +419,18 @@ class AD2ComWrapper:
     get_clocks = Get_clocks
 
     def _rpc(self, op: str, **kwargs: Any) -> Any:
+        """Send one JSON-RPC request line to `ad2_session_server.ps1` and parse its reply.
+
+        Uses `select.select` with `self._rpc_timeout` so a blocked Windows COM
+        dialog raises a clear `AD2ComError` and kills the worker instead of hanging.
+        """
         if self._proc is None or self._proc.stdin is None or self._proc.stdout is None:
             raise AD2ComError("Not connected; call Connect() first.")
         payload = json.dumps({"op": op, **kwargs})
         self._proc.stdin.write(payload + "\n")
         self._proc.stdin.flush()
 
+        # Wait up to rpc_timeout seconds for a line on STDOUT before aborting.
         ready, _, _ = select.select([self._proc.stdout], [], [], self._rpc_timeout)
         if not ready:
             self._proc.kill()
@@ -384,6 +451,7 @@ class AD2ComWrapper:
 
     @staticmethod
     def _to_windows_path(wsl_path: Path) -> str:
+        """Convert a WSL path (e.g. `/mnt/c/...`) into a native Windows path (`C:\\...`)."""
         res = subprocess.run(
             ["wslpath", "-w", str(wsl_path.resolve())],
             capture_output=True,

@@ -1,4 +1,17 @@
-"""Hold an exclusive PiKa programming session over an OpenSSH connection."""
+# 12/8/26
+# Author: Aaron Wong
+"""Hold an exclusive PiKa programming session over an OpenSSH connection.
+
+Implements both ends of a newline-delimited JSON-over-stdio bridge so a host
+workstation can program and monitor the PiKa FPAA HAT attached to a Raspberry Pi:
+  - Client side (`RemotePiKaController`): Launches `ssh -T ... -m <module> --serve`
+    in batch mode and sends bounded, deadline-enforced JSON requests (`load`,
+    `status`, `close`).
+  - Server side (`--serve` / `_serve`): Runs on the Raspberry Pi, acquires a
+    non-blocking advisory file lock (`fcntl.flock`) on `/run/lock/analogarena-pika.lock`
+    to prevent concurrent board access, opens `PiKaDriver`, and executes SPI/GPIO
+    transfers locally.
+"""
 
 import argparse
 import base64
@@ -22,13 +35,22 @@ from .exceptions import AHFError, FPAAError, PiKaConnectionError
 from .pika import PiKaDriver, PiKaStatus
 from .transport import MAX_TRANSFER_BYTES
 
+# System-wide advisory lock path on the Raspberry Pi to serialize PiKa HAT ownership.
 _LOCK_PATH = Path("/run/lock/analogarena-pika.lock")
+
+# Upper bound on raw ASCII AHF file size before base64 expansion (~4 ASCII bytes per binary byte).
 _MAX_FILE_BYTES = MAX_TRANSFER_BYTES * 4  # Two hex digits and CRLF per byte.
+
+# Maximum single newline-delimited JSON frame accepted over the SSH stdio channel.
 _MAX_MESSAGE_BYTES = 32_768
 
 
 class RemotePiKaError(PiKaConnectionError):
-    """The SSH session or the remote PiKa operation failed."""
+    """The SSH session or the remote PiKa operation failed.
+
+    Carries a machine-readable `code` (`connection`, `busy`, `configuration`,
+    `hardware`, `protocol`, or `timeout`) alongside the human-readable message.
+    """
 
     def __init__(self, message: str, *, code: str = "connection") -> None:
         super().__init__(message)
@@ -40,27 +62,41 @@ class RemotePiKaTimeout(RemotePiKaError):
 
 
 def _encode(message: dict) -> bytes:
+    """Serialize a protocol dictionary as a compact, newline-terminated ASCII JSON frame."""
     return json.dumps(message, separators=(",", ":")).encode("ascii") + b"\n"
 
 
 def _reply(output, **message) -> None:
+    """Write and immediately flush one JSON response frame to the server's stdout pipe."""
     output.write(_encode(message))
     output.flush()
 
 
 def _serve(source, output, lock_path: Path) -> None:
+    """Run the Raspberry Pi stdio server loop under an exclusive board lock.
+
+    Acquires `lock_path` non-blockingly so a second session immediately receives
+    `code="busy"`, initializes `PiKaDriver(chip_select_mode="remapped")`, signals
+    readiness (`{"ok": true}`), and services `status`, `load`, and `close` frames
+    until requested to exit or EOF is reached.
+    """
     import fcntl
 
     try:
         with lock_path.open("a") as board_lock:
+            # Fail fast if another process currently owns the PiKa HAT.
             try:
                 fcntl.flock(board_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 _reply(output, ok=False, code="busy", error="The PiKa is already in use")
                 return
 
+            # Claim GPIO and SPI0 on the Pi; exiting this `with` block releases hardware cleanly.
             with PiKaDriver(chip_select_mode="remapped") as driver:
+                # Signal to the SSH client that the board lock and GPIO/SPI are ready.
                 _reply(output, ok=True)
+
+                # Read bounded request lines until EOF or an explicit `close` operation.
                 while line := source.readline(_MAX_MESSAGE_BYTES + 1):
                     if len(line) > _MAX_MESSAGE_BYTES or not line.endswith(b"\n"):
                         _reply(output, ok=False, code="protocol", error="Invalid request size")
@@ -95,6 +131,7 @@ def _serve(source, output, lock_path: Path) -> None:
 
 
 def _load_remote(driver: PiKaDriver, encoded: str | None) -> PiKaStatus:
+    """Decode a base64 AHF payload into an ephemeral temp file and flash the PiKa HAT."""
     if not isinstance(encoded, str):
         raise AHFError("Expected a base64-encoded AHF file")
     try:
@@ -103,6 +140,8 @@ def _load_remote(driver: PiKaDriver, encoded: str | None) -> PiKaStatus:
         raise AHFError("Invalid base64 AHF file") from exc
     if len(contents) > _MAX_FILE_BYTES:
         raise AHFError("AHF file exceeds the remote transfer size limit")
+
+    # Stage the decoded ASCII AHF file briefly on the Pi so PiKaDriver can validate and load it.
     with TemporaryDirectory(prefix="pika-") as directory:
         path = Path(directory) / "configuration.ahf"
         path.write_bytes(contents)
@@ -120,6 +159,8 @@ class RemotePiKaController:
             raise ValueError("host and remote_python must be nonempty")
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
+
+        # Run SSH in non-interactive BatchMode with strict host-key verification.
         self._command = [
             "ssh", "-T", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=yes",
             "--", host, f"{shlex.quote(remote_python)} -m {__name__} --serve",
@@ -135,11 +176,13 @@ class RemotePiKaController:
             if self._process is not None:
                 return
             try:
+                # Spawn unbuffered stdin/stdout pipes so os.read/os.write interact cleanly with select().
                 self._process = subprocess.Popen(
                     self._command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, bufsize=0,
                     # Let the controller send "close" before SSH exits on terminal Ctrl+C.
                     start_new_session=True,
                 )
+                # Wait for the remote server's initial {"ok": true} handshake frame.
                 self._exchange(None)
             except BaseException as exc:
                 self._stop()
@@ -149,6 +192,7 @@ class RemotePiKaController:
 
     def load_configuration(self, path: str | Path) -> PiKaStatus:
         """Validate and transfer the explicitly selected AHF file, then return GPIO status."""
+        # Read and pre-validate the AHF file locally before sending anything over SSH.
         try:
             with Path(path).open("rb") as source:
                 contents = source.read(_MAX_FILE_BYTES + 1)
@@ -159,6 +203,7 @@ class RemotePiKaController:
             or len(_decode_ahf(contents, path)) > MAX_TRANSFER_BYTES
         ):
             raise AHFError(f"{path}: exceeds the remote AHF transfer limit")
+
         return self._status_request(
             "load", ahf=base64.b64encode(contents).decode("ascii"),
         )
@@ -168,10 +213,12 @@ class RemotePiKaController:
         return self._status_request("status")
 
     def _status_request(self, operation: str, **fields) -> PiKaStatus:
+        """Send an operation expecting a `status` dict and unpack it into `PiKaStatus`."""
         with self._lock:
             response = self._exchange({"operation": operation, **fields})
             status = response.get("status")
             keys = ("cfgflg_b", "activate", "err_b")
+            # Enforce exact boolean types on all three status pins before constructing PiKaStatus.
             if not isinstance(status, dict) or any(
                 type(status.get(key)) is not bool for key in keys
             ):
@@ -180,6 +227,12 @@ class RemotePiKaController:
             return PiKaStatus(**{key: status[key] for key in keys})
 
     def _exchange(self, request: dict | None) -> dict:
+        """Write an optional request frame and read one JSON response before `self._timeout`.
+
+        Uses `select.select` with a monotonic deadline on raw file descriptors so
+        large AHF payloads never deadlock on full pipe buffers and hung SSH links
+        raise `RemotePiKaTimeout`.
+        """
         if self._process is None:
             raise RemotePiKaError("Call connect() before accessing the remote PiKa")
         deadline = time.monotonic() + self._timeout
@@ -189,6 +242,7 @@ class RemotePiKaController:
             return max(0.0, deadline - time.monotonic())
 
         try:
+            # 1. Stream the serialized JSON request frame to SSH stdin in <=4096-byte chunks.
             if request is not None:
                 pipe = self._process.stdin
                 data = memoryview(_encode(request))
@@ -198,6 +252,7 @@ class RemotePiKaController:
                     # At most PIPE_BUF bytes after select on a Linux pipe.
                     data = data[os.write(pipe.fileno(), data[:4096]):]
 
+            # 2. Read from SSH stdout until a complete newline-delimited JSON frame arrives.
             pipe = self._process.stdout
             while b"\n" not in self._pending:
                 if len(self._pending) >= _MAX_MESSAGE_BYTES:
@@ -208,6 +263,8 @@ class RemotePiKaController:
                 if not chunk:
                     raise EOFError("SSH ended before replying")
                 self._pending.extend(chunk)
+
+            # 3. Split off the single response line (preserving any trailing bytes) and validate JSON.
             line, _, rest = self._pending.partition(b"\n")
             self._pending = rest
             response = json.loads(line)
@@ -219,6 +276,7 @@ class RemotePiKaController:
         except (OSError, EOFError, ValueError) as exc:
             self._stop(force=True)
             raise RemotePiKaError(f"Remote PiKa {operation} failed: {exc}") from exc
+
         if not response["ok"]:
             raise RemotePiKaError(
                 str(response.get("error", "Remote operation failed")),
@@ -227,6 +285,7 @@ class RemotePiKaController:
         return response
 
     def _stop(self, *, force: bool = False) -> None:
+        """Close local SSH pipes and reap the child process (killing it if forced or hung)."""
         process, self._process = self._process, None
         self._pending.clear()
         if process is not None:
@@ -250,10 +309,12 @@ class RemotePiKaController:
                     self._stop()
 
     def __enter__(self) -> "RemotePiKaController":
+        """Connect over SSH, acquire the remote PiKa lock, and return this controller."""
         self.connect()
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
+        """Close the remote session, suppressing close errors if an exception is active."""
         if exc_type is None:
             self.close()
         else:
@@ -262,6 +323,7 @@ class RemotePiKaController:
 
 
 def main() -> None:
+    """CLI entrypoint invoked over SSH (`python3 -m ...remote --serve`) on the Raspberry Pi."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--serve", action="store_true", required=True)
     parser.parse_args()
