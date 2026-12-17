@@ -1,3 +1,9 @@
+# File: check_sds804x.py
+# Purpose: Inspect scope identity and sample data from one or more channels.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 """Capture a known bench signal on one or more SDS804X HD channels."""
 
 import argparse
@@ -7,6 +13,9 @@ from embedded_arena.hardware.analog.usbtmc import discover_usbtmc
 
 
 def main() -> None:
+    """Parse CLI options and list USB resources or configure channels and print one triggered
+    capture. The context releases the scope on acquisition errors.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", nargs="?", help="oscilloscope IP address")
     parser.add_argument("--usb", metavar="RESOURCE", help="USB VISA INSTR resource name")
@@ -20,6 +29,7 @@ def main() -> None:
 
     if sum((args.host is not None, args.usb is not None, args.list_usb)) != 1:
         parser.error("supply exactly one of host, --usb RESOURCE, or --list-usb")
+    # Enumerate resources without arming the scope.
     if args.list_usb:
         resources = discover_usbtmc()
         print("\n".join(resources) or "No USBTMC instruments found.")
@@ -32,6 +42,7 @@ def main() -> None:
                 channel, enabled=True, coupling="DC", volts_per_div=args.volts_per_div,
             )
         scope.set_timebase(args.seconds_per_div)
+        # Use the first requested input as the common trigger for all records.
         scope.configure_edge_trigger(args.channels[0], level=args.trigger_level)
         for channel, record in scope.read_waveforms(args.channels).items():
             print(

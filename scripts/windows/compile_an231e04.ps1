@@ -1,3 +1,9 @@
+# File: compile_an231e04.ps1
+# Purpose: Build an AN231E04 design and return a receipt for one host job.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 <#
  # 12/8/26
  # Author: Aaron Wong

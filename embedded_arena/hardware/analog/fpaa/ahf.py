@@ -1,3 +1,9 @@
+# File: ahf.py
+# Purpose: Decode primary AHF text before the SPI transfer.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 # 12/8/26
 # Author: Aaron Wong
 """Read the ASCII primary configuration exports used by the Okika PiKa.

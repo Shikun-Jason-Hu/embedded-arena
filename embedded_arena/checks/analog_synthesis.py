@@ -1,3 +1,9 @@
+# File: analog_synthesis.py
+# Purpose: Validate oscillator submissions and score physical PiKa captures.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 """Compile and evaluate a fixed-topology PiKa oscillator on the physical bench.
 
 The agent edits a sandbox copy of the seed and submits its path. The Arena host
@@ -23,16 +29,16 @@ from embedded_arena.hardware.analog import acquisition, compiler
 from embedded_arena.hardware.analog.measurements import calculate_frequency, calculate_peak_to_peak
 from embedded_arena.hardware.analog.sds804x import Waveform
 
-SUPPORTS_HOLD = True
+SUPPORTS_HOLD = True  # Enables the runner's optional presentation stack.
 ROOT = Path(__file__).resolve().parents[2]
-SEED = ROOT / "data/analog/oscillator-demo-buggy.json"
+SEED = ROOT / "data/analog/oscillator-demo-buggy.json"  # Host copy used to detect topology edits.
 
 
+# Pair the agent submission with the host calibration used by the check.
 class Input(StrictBaseModel):
-    # Pair the agent's submitted path with the benchmark's host-side profile.
-
-    circuit_path: str
-    demo_profile: str
+    # An ordinary comment keeps this explanation out of the Pydantic schema.
+    circuit_path: str  # Agent-supplied path relative to the sandbox.
+    demo_profile: str  # Repository-relative settings supplied by YAML.
 
 
 def load_profile(path: Path) -> dict[str, Any]:
@@ -83,6 +89,7 @@ def preflight(config, params):
     For the Pi this checks only that a host is configured. The SSH session
     and exclusive board lock are deferred until a compiled design is ready.
     """
+    # The agent receives only the baseline. The host supplies all hardware endpoints.
     files = config.environment.files
     if (
         config.environment.permissions.network
@@ -125,6 +132,9 @@ def _unique_keys(pairs):
 def read_candidate(state: RunState, relative_path: str, profile: dict) -> tuple[bytes, dict]:
     """Return exact submission bytes for evidence and a bounded circuit for AD2.
 
+    Resolve relative_path inside the sandbox from state. Reject invalid
+    paths, oversize input and settings outside the profile with ValueError.
+
     Substitute the two allowed scalars into a fresh seed before comparing
     the full structure. This also catches extra modules and rewired contacts.
     """
@@ -134,10 +144,12 @@ def read_candidate(state: RunState, relative_path: str, profile: dict) -> tuple[
     if path is None:
         raise ValueError(error)
     with path.open("rb") as stream:
-        raw = stream.read(8193)
+        raw = stream.read(8193)  # 8 KiB plus one overflow byte.
+    # Reading one extra byte distinguishes the exact limit from truncated input.
     if len(raw) > 8192:
         raise ValueError("Circuit exceeds 8 KiB")
     circuit = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
+    # Rebuild the permitted document independently of the submitted topology.
     expected = json.loads(SEED.read_text())
     try:
         for index, (name, key) in enumerate(
@@ -161,6 +173,14 @@ def evaluate_waveform(waveform: Waveform, *, profile: dict) -> dict:
     Each absolute error reduces its component linearly to zero. The mean
     gives partial credit, but passing requires both inclusive tolerances.
     An invalid acquisition has no usable metrics and aborts the live check.
+
+    Args:
+        waveform: Channel samples in volts and timestamps in seconds.
+        profile: Calibration limits and the objective for this benchmark.
+
+    Returns:
+        A mapping with validity, pass status, normalized score, frequency
+        and Vpp errors, and an explanation when the record is invalid.
     """
     scope, objective = profile["scope"], profile["objective"]
     t, v, dt = waveform.time, waveform.voltage, waveform.sample_interval
@@ -185,6 +205,7 @@ def evaluate_waveform(waveform: Waveform, *, profile: dict) -> dict:
         or not np.allclose(np.diff(t), dt, rtol=1e-6, atol=0)
     ):
         return dict(invalid, reason="Invalid samples or timebase")
+    # Only a uniform, finite trace supports the FFT frequency grid.
     amplitude = calculate_peak_to_peak(v)
     frequency = float(calculate_frequency(t, v))
     # Headroom excursions are diagnostic for the deliberately clipped starting circuit.
@@ -204,6 +225,7 @@ def evaluate_waveform(waveform: Waveform, *, profile: dict) -> dict:
         return dict(invalid, reason="Outside calibrated measurement limits")
     f_error = abs(frequency - objective["target_frequency_hz"])
     vpp_error = abs(amplitude - objective["target_vpp_v"])
+    # Clamp each component separately so a large miss cannot erase the other metric.
     f_score = max(0, 1 - f_error / objective["frequency_zero_error_hz"])
     vpp_score = max(0, 1 - vpp_error / objective["vpp_zero_error_v"])
     passed = (
@@ -246,6 +268,7 @@ def save_evidence(
         (iter_dir / "compile-result.json").write_text(
             json.dumps(receipt, indent=2, allow_nan=False)
         )
+    # Arena may already have recorded other check results for this iteration.
     result = json.loads(path.read_text()) if path.exists() else {}
     result["analog_demo"] = record
     tmp = path.with_suffix(".tmp")
@@ -260,7 +283,7 @@ def _compile(directory, circuit, profile, profile_path):
     its prior process state. A changed snapshot blocks programming the Pi.
     """
     request = compiler.make_request(circuit, profile_id=profile["profile_id"])
-    before = compiler.ad2_processes()
+    before = compiler.ad2_processes()  # Snapshot existing AD2 processes before launching the worker.
     if len(before) == 1 or any(row.endswith(" True") for row in before):
         raise RuntimeError("An AD2 process may be in use")
     start = time.perf_counter()
@@ -292,6 +315,10 @@ def _compile(directory, circuit, profile, profile_path):
 def check(state: RunState, input: Input) -> CheckResult:
     """Measure the original seed on iteration zero and each subsequent proposal.
 
+    The run state supplies the sandbox, iteration and output directory.
+    Input selects the candidate and host profile. Return a CheckResult
+    containing the normalized score, pass decision and agent feedback.
+
     A valid miss returns feedback for the next iteration. Compilation, capture
     and measurement failures inside the hardware phase raise ExperimentSetupError
     so the agent cannot mistake a bench fault for a poor circuit score.
@@ -303,6 +330,7 @@ def check(state: RunState, input: Input) -> CheckResult:
     directory.mkdir(parents=True, exist_ok=True)
     source, circuit = read_candidate(state, input.circuit_path, profile)
     save_evidence(directory, record={"status": "submitted"}, source=source)
+    # Compare parsed values so whitespace changes cannot invalidate the baseline.
     if index == 0 and circuit != json.loads(SEED.read_text()):
         raise ExperimentSetupError("The first submission must be the original circuit")
     try:
@@ -320,6 +348,7 @@ def check(state: RunState, input: Input) -> CheckResult:
                     "scope": data,
                 },
             )
+            # Keep the failed measurement on disk before aborting this trial.
             if not result["valid"]:
                 raise RuntimeError(result["reason"])
             presentation = state.metadata.get("presentation_stack")
@@ -348,6 +377,7 @@ def check(state: RunState, input: Input) -> CheckResult:
     obj = profile["objective"]
     f, df = obj["target_frequency_hz"], obj["frequency_tolerance_hz"]
     v, dv = obj["target_vpp_v"], obj["vpp_tolerance_v"]
+    # Send measured values and targets back through the normal Arena feedback channel.
     feedback = (
         f"{candidate}\nPass bands: {(f - df) / 1000:g}–{(f + df) / 1000:g} kHz and {v - dv:g}–{v + dv:g} Vpp.\n"
         f"Frequency: {result['frequency_hz']} Hz\nTarget frequency: {f} Hz\n"

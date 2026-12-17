@@ -1,3 +1,9 @@
+# File: compiler_reference.py
+# Purpose: Preserve the earlier host compiler for comparison with the native path.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 """Host-side compiler boundary for the fixed AN231E04 demo."""
 
 import fcntl
@@ -18,27 +24,35 @@ from .fpaa.ahf import read_ahf
 from .fpaa.exceptions import AHFError
 from .fpaa.transport import MAX_TRANSFER_BYTES
 
-_MAX_EXPORT_BYTES = 16 * 1024
+_MAX_EXPORT_BYTES = 16 * 1024  # Upper bound on the encoded file before AHF decoding.
 
 
 @dataclass(frozen=True)
 class CompiledAHF:
+    """Pair the published AHF path with the worker receipt that identifies its originating
+    request.
+    """
     path: Path
     receipt: dict[str, Any]
 
 
 @dataclass
 class CompileFailure(Exception):
+    """Carry a diagnostic code and message, optional receipt and candidate rejection flag
+    across the compiler boundary.
+    """
     code: str
     message: str
     candidate_error: bool = False
     receipt: dict[str, Any] | None = None
 
     def __str__(self) -> str:
+        """Return the compiler message without the structured receipt."""
         return self.message
 
 
 def _canonical(data: Any) -> bytes:
+    """Return deterministic ASCII-compatible JSON bytes for hashing. Reject nonfinite values."""
     return json.dumps(
         data, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
     ).encode("utf-8")
@@ -81,6 +95,9 @@ def windows_path(path: Path) -> str:
 
 
 def _read_file(path: Path, limit: int) -> bytes:
+    """Read up to limit bytes from a regular path. Raise ValueError for empty, oversized or
+    nonregular input.
+    """
     if not stat.S_ISREG(path.lstat().st_mode):
         raise ValueError(f"{path.name} must be a regular file")
     with path.open("rb") as stream:
@@ -91,6 +108,7 @@ def _read_file(path: Path, limit: int) -> bytes:
 
 
 def _unique_keys(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    """Return a mapping from JSON field pairs, raising ValueError on repeated keys."""
     result: dict[str, Any] = {}
     for key, value in pairs:
         if key in result:
@@ -106,6 +124,7 @@ def verify_export(
     try:
         raw = _read_file(job_dir / "result.json", _MAX_EXPORT_BYTES)
         receipt = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_keys)
+        # Reject unexpected receipt fields before trusting artifact metadata.
         fields = {
             "schema_version",
             "request_id",
@@ -155,6 +174,7 @@ def verify_export(
                 }
             )
             raise CompileFailure(detail["code"], detail["message"], status == "rejected", receipt)
+        # Verify the exported file against its declared identity before publication.
         artifact = receipt["artifact"]
         if (
             not isinstance(artifact, dict)
@@ -190,6 +210,7 @@ def compile_circuit(
     timeout_s: float = 60.0,
 ) -> CompiledAHF:
     """Launch one Windows compiler job and publish only a matched, valid AHF."""
+    # Keep recovery state outside the disposable Windows job directory.
     state = Path(os.environ.get("XDG_STATE_HOME") or Path.home() / ".local/state")
     state = state / "embedded-arena/analog-demo"
     marker = state / "recovery-required.json"
@@ -199,6 +220,7 @@ def compile_circuit(
         if hashlib.sha256(_canonical(request["circuit"])).hexdigest() != request["circuit_sha256"]:
             raise CompileFailure("invalid_request", "Circuit changed after its request was created")
         state.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # Serialize launch and recovery checks across competing host processes.
         with (state / "compiler.lock").open("a") as lock:
             try:
                 fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -209,6 +231,7 @@ def compile_circuit(
                     "recovery_required", "Resolve the outstanding Windows compiler job first"
                 )
 
+            # Stage immutable inputs under a fresh directory visible to Windows.
             request_bytes = _canonical(request)
             if len(request_bytes) > 65536:
                 raise ValueError("Compiler request exceeds its size limit")
@@ -216,6 +239,7 @@ def compile_circuit(
             profile_copy = job / "profile.json"
             profile_copy.write_bytes(_read_file(profile_path.resolve(strict=True), 131072))
             (job / "request.json").write_bytes(request_bytes)
+            # Translate the staged inputs before creating a persistent recovery marker.
             command = [
                 str(powershell.resolve(strict=True)),
                 "-NoProfile",
@@ -244,6 +268,7 @@ def compile_circuit(
                         timeout=timeout_s,
                     )
                 except subprocess.TimeoutExpired as exc:
+                    # On timeout, retain process details only for a matching worker identity.
                     process = job / "process.json"
                     try:
                         identity = json.loads(_read_file(process, 4096).decode("utf-8"))
@@ -275,12 +300,14 @@ def compile_circuit(
                     "compiler_exit", f"Windows compiler exited with code {result.returncode}"
                 )
             try:
+                # A successful process exit still requires a correlated receipt and valid AHF.
                 receipt, data = verify_export(job, request, expected_build=expected_build)
             except CompileFailure as exc:
                 if exc.receipt is not None:
                     marker.unlink()
                 raise
             marker.unlink()
+            # Publish from the destination filesystem so replacement stays atomic.
             with tempfile.NamedTemporaryFile(dir=destination.parent, delete=False) as staged:
                 temporary = Path(staged.name)
                 try:

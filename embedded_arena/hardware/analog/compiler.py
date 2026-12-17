@@ -1,3 +1,9 @@
+# File: compiler.py
+# Purpose: Stage Windows AD2 jobs and publish verified AHF artifacts on the host.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 # 12/9/26
 # Author: Aaron Wong
 """WSL-to-Windows compiler boundary for the AN231E04 oscillator demo.
@@ -70,7 +76,7 @@ class CompileFailure(Exception):
     message: str
     candidate_error: bool = False
     receipt: dict[str, Any] | None = None
-    worker_completed: bool = False
+    worker_completed: bool = False  # A correlated error receipt confirmed worker completion.
 
     def __str__(self) -> str:
         """Format the exception as `<code>: <message>`."""
@@ -384,6 +390,23 @@ def compile_circuit(
     via `recovery-required.json`, executes `compile_an231e04.ps1` inside a temporary
     job directory under `job_root`, verifies the exported `.ahf` artifact, and
     publishes it atomically to `destination`.
+
+    Args:
+        request: Circuit snapshot with its digest, profile and request identity.
+        job_root: Windows-accessible parent for isolated job directories.
+        script: Windows worker script launched by the host.
+        profile_path: Host calibration file staged alongside the request.
+        powershell: Executable used to launch the worker.
+        expected_build: AD2 build required in the receipt.
+        destination: Final host path for the verified ASCII AHF.
+        timeout_s: Maximum worker wait in seconds.
+        state_dir: Optional override for the compiler lock and recovery marker.
+
+    Returns:
+        CompiledAHF linking the published file and its validated receipt.
+
+    Raises:
+        CompileFailure: Setup, worker execution or artifact validation failed.
     """
     # 1. Verify required host-side compiler script, profile, and PowerShell binary exist.
     if not script.is_file():
@@ -395,10 +418,11 @@ def compile_circuit(
 
     state_root = state_dir or _default_state_dir()
     lock_path = state_root / "compiler.lock"
-    recovery_marker = state_root / "recovery-required.json"
+    recovery_marker = state_root / "recovery-required.json"  # Cross-run guard persisted before worker launch.
 
     # 2. Acquire exclusive compiler lock and refuse to run if an unrecovered crash marker exists.
     with _exclusive_compiler_lock(lock_path):
+        # The file lock ends with its process. This marker survives interrupted Windows jobs.
         if recovery_marker.exists():
             raise CompileFailure(
                 "recovery_required",
@@ -503,6 +527,7 @@ def compile_circuit(
 
         except CompileFailure as exc:
             # Only a matching, validated worker response after zero exit confirms cleanup.
+            # A completed backend error retains logs even when the recovery gate can reopen.
             if (exc.candidate_error or exc.worker_completed) and exc.receipt is not None:
                 with contextlib.suppress(OSError):
                     recovery_marker.unlink()
@@ -516,7 +541,10 @@ def compile_circuit(
 
 
 def check_environment() -> None:
-    """Fail before inference if the Windows compiler cannot be used."""
+    """Check worker paths and recovery state without launching Designer.
+
+    A missing environment key raises KeyError. Invalid paths or a pending
+    recovery marker raise RuntimeError before a model client is created."""
     for key in ("ANALOG_DEMO_PS", "ANALOG_DEMO_SCRIPT"):
         if not Path(os.environ[key]).is_file():
             raise RuntimeError(f"{key} must point to an existing file")
@@ -528,7 +556,11 @@ def check_environment() -> None:
 
 
 def ad2_processes() -> list[str]:
-    """Identify existing AD2 processes without closing any of them."""
+    """Return sorted AD0 and AD20 process snapshots from Windows PowerShell.
+
+    Each row contains PID, UTC start ticks and a window-title flag. The
+    timestamp distinguishes PID reuse. A timeout or failed invocation
+    propagates to the check because process ownership remains uncertain."""
     reply = subprocess.check_output(
         [
             os.environ["ANALOG_DEMO_PS"],

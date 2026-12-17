@@ -1,3 +1,9 @@
+# File: compile_an231e04_reference.ps1
+# Purpose: Retain the earlier single-job AD2 worker for implementation comparison.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 # Fixed oscillator -> amplifier -> output compiler for native Windows PowerShell.
 param(
     [Parameter(Mandatory, Position=0)][string]$JobDirectory,
@@ -8,6 +14,11 @@ $ErrorActionPreference = 'Stop'
 $utf8 = [Text.UTF8Encoding]::new($false, $true)
 
 function Read-JsonFile($Path, [int]$Limit) {
+    <#
+    .SYNOPSIS
+        Return JSON decoded from Path after checking file type and byte Limit. Throw on
+        invalid input.
+    #>
     $file = Get-Item -LiteralPath $Path -Force
     if ($file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
         $file.Length -le 0 -or $file.Length -gt $Limit) {
@@ -17,6 +28,11 @@ function Read-JsonFile($Path, [int]$Limit) {
 }
 
 function Write-JobJson($Name, $Data) {
+    <#
+    .SYNOPSIS
+        Publish Data under Name in the current job by moving a complete UTF-8 temporary
+        file.
+    #>
     $path = Join-Path $job.FullName $Name
     $tmp = Join-Path $job.FullName ('.' + [guid]::NewGuid().ToString('N'))
     [IO.File]::WriteAllText($tmp, ($Data | ConvertTo-Json -Depth 8 -Compress), $utf8)
@@ -24,6 +40,11 @@ function Write-JobJson($Name, $Data) {
 }
 
 function Assert-Keys($Object, [string[]]$Keys) {
+    <#
+    .SYNOPSIS
+        Throw if Object has missing, unexpected or incorrectly cased fields relative to
+        Keys.
+    #>
     if ($Object -isnot [pscustomobject] -or @($Object.PSObject.Properties).Count -ne $Keys.Count) {
         throw 'Unexpected JSON object fields.'
     }
@@ -33,16 +54,26 @@ function Assert-Keys($Object, [string[]]$Keys) {
 }
 
 function Test-Number($Value) {
+    <#
+    .SYNOPSIS
+        Return true for supported finite numeric values, excluding strings and booleans.
+    #>
     ($Value -is [int] -or $Value -is [long] -or $Value -is [double] -or $Value -is [decimal]) -and
         -not [double]::IsNaN($Value) -and -not [double]::IsInfinity($Value)
 }
 
 function Set-Failure($Status, $Code, $Message) {
+    <#
+    .SYNOPSIS
+        Update the shared response with Status, Code and a sanitized Message of at most
+        512 characters.
+    #>
     $response.status = $Status
     $clean = ($Message -replace '[\p{C}\s]+', ' ').Trim()
     $response.diagnostics = @(@{code=$Code; message=$clean.Substring(0, [Math]::Min(512, $clean.Length))})
 }
 
+# Require a fresh job to avoid consuming outputs left by an earlier request.
 $job = Get-Item -LiteralPath $JobDirectory -Force
 if (-not $job.PSIsContainer -or ($job.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
     throw 'Expected a real compiler job directory.'
@@ -51,6 +82,7 @@ $ahf = Join-Path $job.FullName 'design.ahf'
 foreach ($name in @('result.json', 'process.json', 'design.ahf')) {
     if (Test-Path -LiteralPath (Join-Path $job.FullName $name)) { throw 'Expected a fresh compiler job.' }
 }
+# Bind all subsequent receipts to a validated identity supplied by the host.
 $request = Read-JsonFile (Join-Path $job.FullName 'request.json') 65536
 Assert-Keys $request @('schema_version', 'request_id', 'profile_id', 'target', 'circuit_sha256', 'circuit')
 if ($request.schema_version -isnot [int] -or $request.schema_version -ne 1 -or
@@ -76,6 +108,7 @@ try {
         -not $profile.verified) {
         throw 'The compiler requires a matching, verified demo profile.'
     }
+    # Check the calibration and CAM contact map before opening Designer.
     $mapping = $profile.ad2
     if ($mapping.chip_type -isnot [int] -or $mapping.chip_type -ne 9 -or
         $mapping.build -isnot [string] -or -not $mapping.build.Trim() -or
@@ -99,6 +132,7 @@ try {
         throw 'Invalid native input contact mapping.'
     }
 
+    # Attribute malformed topology and parameter errors to the candidate.
     $phase = 'candidate_invalid'
     $circuit = $request.circuit
     Assert-Keys $circuit @('schema_version', 'modules', 'connections')
@@ -128,6 +162,7 @@ try {
             $value -gt $camMappings[$i].max) { throw "$setting is outside the permitted range." }
         $values[$i] = $value
     }
+    # Only the two defined connections may reach the chip.
     $source = @('osc.out', 'amp.out')
     $destination = @('amp.in', 'output.in')
     for ($i = 0; $i -lt 2; $i++) {
@@ -140,8 +175,10 @@ try {
         }
     }
 
+    # From this point a worker exception is a backend error.
     $phase = 'com_error'
     $diagnosticPath = $null
+    # Publish the wrapper identity before COM activation can block.
     Write-JobJson 'process.json' @{
         pid=$PID; start_time_utc=(Get-Process -Id $PID).StartTime.ToUniversalTime().ToString('o')
         request_id=$request.request_id
@@ -155,6 +192,7 @@ try {
     )
     for ($i = 0; $i -lt 2; $i++) {
         $parameter = $instances[$i].Parameters($camMappings[$i].parameter)
+        # Compare readback with the request before accepting the programmed value.
         $parameter.Value = $values[$i]
         if (-not (Test-Number $parameter.Value) -or [double]$parameter.Value -ne [double]$values[$i]) {
             Set-Failure 'rejected' 'coerced_value' 'Designer returned a different parameter value.'
@@ -167,6 +205,7 @@ try {
             $instances[1].Name + '\' + $mapping.amp.in_contact)
         $null = $instances[1].Contacts($mapping.amp.out_contact).ConnectWire(
             $mapping.output.cell + '\' + $mapping.output.input_contact)
+        # Export only after wiring succeeds and bind the result to its length and digest.
         $null = $chip.WriteConfigData($ahf, 0)
         $artifact = Get-Item -LiteralPath $ahf
         if ($artifact.PSIsContainer -or ($artifact.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
@@ -182,6 +221,7 @@ try {
     Set-Failure $status $phase $_.Exception.Message
     if ($diagnosticPath) { $response.diagnostics[0].path = $diagnosticPath }
 } finally {
+    # A failed Designer shutdown invalidates the export even if the file exists.
     if ($null -ne $ad2) {
         try { $null = $ad2.Quit(0) } catch {
             $response.Remove('artifact')

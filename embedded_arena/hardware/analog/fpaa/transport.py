@@ -1,3 +1,9 @@
+# File: transport.py
+# Purpose: Own local GPIO lines and SPI transfers for the PiKa driver.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 # 12/7/26
 # Author: Aaron Wong
 """Local Raspberry Pi SPI and GPIO access for the PiKa.
@@ -51,8 +57,8 @@ class _PiKaTransport:
         self._gpio = gpio
         self._sleep = sleep
         self._disable_spi_cs = disable_spi_cs
-        self._spi = None
-        self._pins: list[int] = []
+        self._spi = None  # SPI handle acquired lazily on the Pi.
+        self._pins: list[int] = []  # BCM lines tracked for partial setup cleanup.
         self.connected = False
 
     def open(self) -> None:

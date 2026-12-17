@@ -1,3 +1,9 @@
+# File: ad2_session_server.ps1
+# Purpose: Serve interactive AD2 commands over redirected standard streams.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 <#
  # 12/9/26
  # Author: Aaron Wong

@@ -1,3 +1,9 @@
+# File: test_fpaa_native.py
+# Purpose: Exercise native Arena trials with simulated scope, compiler and Pi sessions.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 """Offline integration of the real CLI, runner, FPAA check, and scope commands."""
 
 import json
@@ -19,6 +25,7 @@ CONFIG = run.REPO_ROOT / "configs/benchmarks/analog/pika/oscillator/hil.yaml"
 
 
 def test_stopped_retries_do_not_rearm():
+    """Keep scalar retries on the same stopped record."""
     scope = SDS804XDriver("unused")
     scope._scpi = io = MagicMock()
     io.query.side_effect = ["STOP", "STOP", "****", "2.5", "STOP", "STOP", "100100", "2.6", "STOP"]
@@ -36,6 +43,7 @@ def test_stopped_retries_do_not_rearm():
 
 
 def test_scope_readback():
+    """Check the profile against simulated instrument settings."""
     scope = SDS804XDriver("unused")
     scope._scpi = io = MagicMock()
     settings = json.loads((run.REPO_ROOT / "data/analog/oscillator-demo-profile.json").read_text())[
@@ -57,6 +65,9 @@ def test_scope_readback():
 
 @pytest.fixture
 def bench(tmp_path, monkeypatch):
+    """Return CLI arguments and simulated scope and Pi handles. Use monkeypatch to isolate
+    model, compiler and hardware calls under tmp_path.
+    """
     monkeypatch.setattr(sys, "argv", ["embedded-arena"])
     monkeypatch.setattr(run, "load_dotenv", lambda: None)
     monkeypatch.setenv("ANALOG_DEMO_PI", "invalid")
@@ -87,13 +98,16 @@ def bench(tmp_path, monkeypatch):
         {"native_frequency_hz": f, "native_vpp": 2.6, "native_attempts": 1} for f in (80100, 100100)
     ]
 
+    # Replace only the Windows boundary so real trial evidence still uses request IDs.
     def compile_offline(request, *, destination, **kwargs):
+        """Write a stand-in artifact to destination and return the matching request identity."""
         destination.write_bytes(b"offline")
         return compiler.CompiledAHF(destination, {"request_id": request["request_id"]})
 
     monkeypatch.setattr(compiler, "compile_circuit", compile_offline)
 
     def init(self, sandbox_path, **kwargs):
+        """Point the simulated sandbox at sandbox_path without launching a container."""
         self.sandbox_path = sandbox_path
         Path(sandbox_path).mkdir()
 
@@ -105,7 +119,9 @@ def bench(tmp_path, monkeypatch):
         lambda self, src, dst: shutil.copy(src, Path(self.sandbox_path) / dst),
     )
 
+    # Use a deterministic second proposal to exercise early stopping and presentation.
     def submit(*, state, checks, **kwargs):
+        """Prepare the iteration's circuit in state and return the normalized check inputs."""
         if state.iteration_index:
             path = Path(state.sandbox.sandbox_path) / "circuit.json"
             candidate = json.loads(path.read_text())
@@ -136,6 +152,7 @@ def bench(tmp_path, monkeypatch):
 
 
 def test_config_only(bench, tmp_path):
+    """Complete preflight without running a trial."""
     args, scope, pi = bench
     cli.main([*args, "--check-config", "--hold-on-pass"])
     run.build_llm.assert_not_called()
@@ -146,12 +163,15 @@ def test_config_only(bench, tmp_path):
 
 @pytest.mark.parametrize("hold", [False, True])
 def test_cli_run(bench, tmp_path, hold, capsys):
+    """Check CLI evidence and resource lifetime with and without presentation."""
     args, scope, pi = bench
     out = tmp_path / "out"
     if hold:
         args.append("--hold-on-pass")
 
+        # Exercise the same exit path as a terminal interrupt without waiting for input.
         def interrupt():
+            """Report active pins once, then interrupt after verifying summary publication."""
             if pi.get_status.call_count == 1:
                 return PiKaStatus(True, True, True)
             assert (out / "summary.json").is_file()
@@ -186,6 +206,7 @@ def test_cli_run(bench, tmp_path, hold, capsys):
 
 
 def test_capture_failure_aborts_and_releases(bench):
+    """Release both sessions when waveform capture aborts."""
     args, scope, pi = bench
     scope.stopped_measurements.side_effect = SCPIError("unavailable")
     with pytest.raises(run.ExperimentSetupError, match="unavailable"):
@@ -195,10 +216,14 @@ def test_capture_failure_aborts_and_releases(bench):
 
 
 def test_no_hold_on_summary_failure(bench, monkeypatch):
+    """Skip presentation if the passing summary cannot be saved."""
     args, scope, pi = bench
     original = run._save_trial_checkpoint
 
     def save(output, trial, summary):
+        """Inject checkpoint failure during the simulated trial to exercise presentation
+        cleanup.
+        """
         if len(summary["iterations"]) == 2:
             raise OSError("checkpoint failure")
         original(output, trial, summary)
@@ -212,10 +237,12 @@ def test_no_hold_on_summary_failure(bench, monkeypatch):
 
 
 def test_unchanged_first_submission_required(bench, monkeypatch):
+    """Prevent a tuned circuit from replacing the required baseline."""
     args, scope, pi = bench
     original = run.run_single_iteration
 
     def premature_change(**kwargs):
+        """Change the baseline before forwarding the iteration to the submission fixture."""
         path = Path(kwargs["state"].sandbox.sandbox_path) / "circuit.json"
         candidate = json.loads(path.read_text())
         candidate["modules"][0]["params"]["frequency_setting"] = 100
@@ -230,6 +257,7 @@ def test_unchanged_first_submission_required(bench, monkeypatch):
 
 
 def test_hold_requires_early_stop(bench):
+    """Reject presentation when later iterations could reuse the board."""
     args, scope, _ = bench
     args.remove("--stop-on-pass")
     with pytest.raises(ValueError, match="stop-on-pass"):

@@ -1,3 +1,9 @@
+# File: sdg1022x.py
+# Purpose: Configure and verify the optional bench signal generator.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 """Ethernet and USBTMC driver for basic waveforms on the Siglent SDG1022X."""
 
 import logging
@@ -31,18 +37,25 @@ class WaveformSettings:
 
 
 def _channel(channel: int) -> str:
+    """Return the SCPI source name for channel 1 or 2, rejecting other inputs with
+    ValueError.
+    """
     if type(channel) is not int or channel not in (1, 2):
         raise ValueError("channel must be 1 or 2")
     return f"C{channel}"
 
 
 def _validate(settings: WaveformSettings) -> None:
+    """Raise ValueError if waveform settings exceed the driver limits, including the combined
+    offset and peak excursion.
+    """
     if settings.waveform not in _WAVEFORMS:
         raise ValueError("waveform must be SINE, SQUARE, or RAMP")
     if not MIN_FREQUENCY_HZ <= settings.frequency_hz <= MAX_FREQUENCY_HZ:
         raise ValueError(f"frequency must be {MIN_FREQUENCY_HZ:g} to {MAX_FREQUENCY_HZ:g} Hz")
     if not MIN_AMPLITUDE_VPP <= settings.amplitude_vpp <= MAX_AMPLITUDE_VPP:
         raise ValueError(f"amplitude must be {MIN_AMPLITUDE_VPP:g} to {MAX_AMPLITUDE_VPP:g} Vpp")
+    # The largest absolute excursion includes both DC bias and half the Vpp.
     if not abs(settings.offset_v) + settings.amplitude_vpp / 2 <= MAX_ABSOLUTE_VOLTAGE:
         raise ValueError(
             f"absolute offset plus half the amplitude must be at most {MAX_ABSOLUTE_VOLTAGE:g} V"
@@ -52,6 +65,9 @@ def _validate(settings: WaveformSettings) -> None:
 
 
 def _reply_fields(response: str, expected_header: str) -> list[str]:
+    """Check the expected SCPI header and return normalized comma-separated fields. Raise
+    SCPIError on a mismatched reply.
+    """
     header, _, payload = response.partition(" ")
     if header.upper() != expected_header or not payload:
         raise SCPIError(f"Unexpected reply to {expected_header}?: {response!r}")
@@ -59,19 +75,26 @@ def _reply_fields(response: str, expected_header: str) -> list[str]:
 
 
 class SDG1022XDriver:
-    """Configure basic TCP or USBTMC outputs with independent channels and exclusive control."""
+    """Configure basic TCP or USBTMC outputs with independent channels and exclusive control.
+
+    The configured map holds the last verified request for each channel.
+    Track outputs separately until OFF is confirmed so a failed enable
+    transaction can still be followed by a shutdown attempt on close."""
 
     def __init__(
         self, host: str | None = None, *, usb_resource: str | None = None,
         port: int = 5025, timeout: float = 5.0,
         socket_factory: Callable[..., socket.socket] = socket.create_connection,
     ) -> None:
+        """Select a TCP host and port or USB resource with a timeout in seconds. Retain the
+        socket factory for TCP and start with no verified channels.
+        """
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be finite and positive")
         self._scpi = _make_connection(host, port, timeout, socket_factory, usb_resource)
-        self._lock = Lock()
-        self._configured: dict[str, WaveformSettings] = {}
-        self._possibly_enabled: set[str] = set()
+        self._lock = Lock()  # Keep interlock checks and output commands together.
+        self._configured: dict[str, WaveformSettings] = {}  # Requests eligible for revalidation.
+        self._possibly_enabled: set[str] = set()  # Channels awaiting confirmed OFF.
 
     def connect(self) -> None:
         """Connect without changing either channel."""
@@ -83,6 +106,7 @@ class SDG1022XDriver:
         with self._lock:
             try:
                 failures = []
+                # Retry shutdown for any output whose final state remains uncertain.
                 for source in sorted(self._possibly_enabled):
                     try:
                         self._disable(source)
@@ -95,10 +119,12 @@ class SDG1022XDriver:
                 self._scpi.close()
 
     def __enter__(self) -> "SDG1022XDriver":
+        """Connect to the instrument and return this driver for the duration of the context."""
         self.connect()
         return self
 
     def __exit__(self, exc_type, exc_value, traceback) -> None:
+        """Close the driver on context exit while preserving an exception from the caller."""
         try:
             self.close()
         except SCPIError:
@@ -112,6 +138,9 @@ class SDG1022XDriver:
             return self._scpi.query("*IDN?")
 
     def _output_state(self, source: str) -> tuple[str, dict[str, str]]:
+        """Query source and return its output state and option map. Raise SCPIError on
+        malformed readback.
+        """
         fields = _reply_fields(self._scpi.query(f"{source}:OUTP?"), f"{source}:OUTP")
         state, *options = fields
         if state not in {"ON", "OFF"} or len(options) % 2:
@@ -119,6 +148,9 @@ class SDG1022XDriver:
         return state, dict(zip(options[::2], options[1::2]))
 
     def _disable(self, source: str) -> None:
+        """Request OFF for source and clear its shutdown obligation only after confirming the
+        state.
+        """
         self._scpi.write(f"{source}:OUTP OFF")
         if self._output_state(source)[0] != "OFF":
             raise SCPIError(f"{source} still reports output enabled")
@@ -154,12 +186,17 @@ class SDG1022XDriver:
             return actual
 
     def _verify_settings(self, source: str, requested: WaveformSettings) -> WaveformSettings:
+        """Return the measured settings for source after checking output state, load,
+        polarity and agreement with requested values. Raise SCPIError on unacceptable
+        readback.
+        """
         state, options = self._output_state(source)
         if state != "OFF" or options.get("LOAD") != "HZ" or options.get("PLRT") != "NOR":
             raise SCPIError(f"{source} must report output off, Hi-Z load, and normal polarity")
         fields = _reply_fields(self._scpi.query(f"{source}:BSWV?"), f"{source}:BSWV")
         if len(fields) % 2:
             raise SCPIError(f"Invalid {source} waveform readback")
+        # Pair the alternating SCPI keys and values before stripping unit suffixes.
         parameters = dict(zip(fields[::2], fields[1::2]))
         try:
             actual = WaveformSettings(
@@ -197,6 +234,7 @@ class SDG1022XDriver:
             if source not in self._configured:
                 raise SCPIError(f"Configure {source} before enabling output")
             self._verify_settings(source, self._configured[source])
+            # Register the channel before sending ON in case the confirmation is lost.
             self._possibly_enabled.add(source)
             try:
                 self._scpi.write(f"{source}:OUTP ON")

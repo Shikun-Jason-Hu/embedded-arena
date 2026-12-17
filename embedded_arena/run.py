@@ -1,3 +1,9 @@
+# File: run.py
+# Purpose: Run Arena trials with optional FPAA preflight, early exit and presentation.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 from __future__ import annotations
 
 import argparse
@@ -1300,13 +1306,21 @@ def resolve_output_dir(args: argparse.Namespace, config_path: Path) -> Path:
     return (REPO_ROOT / "outputs" / experiment_name).resolve()
 
 def run_experiment(args: argparse.Namespace) -> dict[str, Any]:
-    """Keep resources retained by a passing check alive until the run unwinds."""
+    """Run the parsed experiment arguments and return the resulting summary.
+
+    Keep resources retained by a passing check alive until the run unwinds.
+    An exception during publication reaches the presentation context before
+    device cleanup, allowing it to skip the interactive wait."""
     # A presenting check can retain a passing session through summary publication.
     with ExitStack() as sessions:
         return _run_experiment(args, sessions)
 
 
 def _run_experiment(args: argparse.Namespace, sessions: ExitStack) -> dict[str, Any]:
+    """Run the configured trials for parsed CLI args and return the summary, or an empty
+    mapping after preflight alone. The caller owns sessions retained for presentation.
+    Invalid hold combinations raise ValueError.
+    """
     load_dotenv()
     if args.overwrite and args.resume:
         raise ValueError("--overwrite and --resume are mutually exclusive")
@@ -1469,6 +1483,7 @@ def _run_experiment(args: argparse.Namespace, sessions: ExitStack) -> dict[str, 
         )
 
         if hold:
+            # Lend the check the outer stack only when the user requested a live hold.
             state.metadata["presentation_stack"] = sessions
         for iteration_index in range(start_iteration_index, config.task.iterations):
             state.iteration_index = iteration_index
@@ -1566,6 +1581,7 @@ def _run_experiment(args: argparse.Namespace, sessions: ExitStack) -> dict[str, 
                 )
                 snapshot_sandbox(sandbox.sandbox_path, snapshot_dir)
             _save_trial_checkpoint(output_dir, trial_index, trial_summary)
+            # Checkpoint the successful iteration before ending this trial.
             if (getattr(args, "stop_on_pass", False) and config.checks
                     and all(results[check.name].success for check in config.checks)):
                 break

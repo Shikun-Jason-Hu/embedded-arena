@@ -1,3 +1,9 @@
+# File: test_analog_demo_compiler.py
+# Purpose: Exercise compiler receipts, recovery paths and the simulated COM bridge.
+# FPAA documentation only
+# Author: Shikun Jason Hu
+# Date: December 16, 2026
+
 """Offline unit tests for the AD2 COM wrapper and WSL-to-Windows compiler."""
 
 from __future__ import annotations
@@ -31,6 +37,7 @@ SAMPLE_AHF_TEXT = ("\r\n".join(f"{b:02X}" for b in SAMPLE_AHF_BYTES) + "\r\n").e
 
 
 def sample_circuit(frequency: float = 100.0, gain: float = 0.5) -> dict:
+    """Build a fixed-topology request fixture with adjustable frequency and gain."""
     return {
         "schema_version": 1,
         "modules": [
@@ -53,6 +60,9 @@ def make_receipt(
     diagnostics: list[dict] | None = None,
     **overrides,
 ) -> dict:
+    """Return a worker response tied to request and artifact bytes with configurable status,
+    build and diagnostics.
+    """
     receipt: dict = {
         "schema_version": 1,
         "request_id": request["request_id"],
@@ -76,11 +86,13 @@ def make_receipt(
 
 @pytest.fixture
 def request_data():
+    """Return a fresh request identity for each compiler test."""
     circuit = json.loads((FIXTURES / "oscillator-demo-buggy.json").read_text())
     return make_request(circuit, profile_id="an231e04-osc-demo-v1")
 
 
 def write_result(job, request, *, ahf=SAMPLE_AHF_TEXT, status="ok", **fields):
+    """Stage simulated worker files in job and return the receipt with any field overrides."""
     receipt = make_receipt(request, ahf_bytes=ahf, status=status, **fields)
     if status == "ok":
         (job / "design.ahf").write_bytes(ahf)
@@ -89,6 +101,7 @@ def write_result(job, request, *, ahf=SAMPLE_AHF_TEXT, status="ok", **fields):
 
 
 def test_accepts_valid_receipt_and_ahf(tmp_path, request_data):
+    """Accept a correlated receipt with a matching AHF export."""
     receipt = write_result(tmp_path, request_data)
     parsed, raw = verify_export(tmp_path, request_data, expected_build=EXPECTED_BUILD)
     assert parsed == receipt
@@ -96,6 +109,7 @@ def test_accepts_valid_receipt_and_ahf(tmp_path, request_data):
 
 
 def test_request_snapshot_and_digest(request_data):
+    """Keep the request digest tied to the original circuit after mutation."""
     circuit = request_data["circuit"]
     reordered = dict(reversed(list(circuit.items())))
     reordered["modules"] = [dict(reversed(list(module.items()))) for module in circuit["modules"]]
@@ -115,6 +129,7 @@ def test_request_snapshot_and_digest(request_data):
 
 
 def test_windows_path_passes_spaces_as_one_argument(tmp_path):
+    """Pass paths containing spaces to wslpath as a single argument."""
     path = tmp_path / "job with spaces"
     path.mkdir()
     with patch(
@@ -146,6 +161,7 @@ def test_windows_path_passes_spaces_as_one_argument(tmp_path):
     ],
 )
 def test_rejects_mismatched_receipt(tmp_path, request_data, field, value, code, has_receipt):
+    """Check the failure code and receipt retention for each mismatched field."""
     receipt = write_result(tmp_path, request_data, **{field: value})
     with pytest.raises(CompileFailure) as error:
         verify_export(tmp_path, request_data, expected_build=EXPECTED_BUILD)
@@ -167,6 +183,7 @@ def test_rejects_mismatched_receipt(tmp_path, request_data, field, value, code, 
     ],
 )
 def test_rejects_invalid_artifacts(tmp_path, request_data, mode, code):
+    """Reject missing, malformed or inconsistent compiler exports."""
     data = {
         "invalid": b"FF\r\nFF\r\nFF\r\n",
         "spi_limit": SAMPLE_AHF_TEXT + b"01\n" * 4096,
@@ -194,6 +211,9 @@ def test_rejects_invalid_artifacts(tmp_path, request_data, mode, code):
     "outcome", ["ok", "rejected", "error", "timeout", "nonzero", "bad_receipt"]
 )
 def test_compile_lifecycle(tmp_path, monkeypatch, request_data, outcome):
+    """Check publication, recovery markers and retained files across simulated worker
+    outcomes.
+    """
     monkeypatch.setenv("XDG_STATE_HOME", str(tmp_path / "state"))
     script = tmp_path / "compiler with spaces.ps1"
     script.touch()
@@ -201,7 +221,11 @@ def test_compile_lifecycle(tmp_path, monkeypatch, request_data, outcome):
     destination = tmp_path / "design.ahf"
     job_root = tmp_path / "jobs"
 
+    # Model the worker at the subprocess boundary while retaining host file validation.
     def native_process(args, **kwargs):
+        """Inspect the intercepted process arguments and simulate the selected worker
+        outcome, including timeouts.
+        """
         job = Path(kwargs["cwd"])
         assert args == [
             str(script),
@@ -306,6 +330,7 @@ def test_compile_lifecycle(tmp_path, monkeypatch, request_data, outcome):
 
 
 def test_missing_prerequisites_raise_setup_error(tmp_path, request_data):
+    """Reject incomplete worker setup before attempting a real compile."""
     with pytest.raises(CompileFailure) as error:
         compile_circuit(
             request_data,
@@ -321,26 +346,34 @@ def test_missing_prerequisites_raise_setup_error(tmp_path, request_data):
 
 
 class _FakeServerStdin:
+    """Feed newline-delimited commands to the fake worker and track client closure."""
     def __init__(self, proc: _FakeServerProc) -> None:
+        """Bind the input stream to proc without starting a subprocess."""
         self._proc = proc
         self.closed = False
 
     def write(self, data: str) -> int:
+        """Decode each nonempty line of data and return the character count accepted."""
         for line in data.splitlines():
             if line.strip():
                 self._proc._handle_command(json.loads(line))
         return len(data)
 
     def flush(self) -> None:
+        """Accept flush calls because writes already dispatch synchronously."""
         pass
 
     def close(self) -> None:
+        """Signal EOF to the simulated client by closing the reply pipe once."""
         if not self.closed:
             self.closed = True
             self._proc._close_pipes()
 
 
 class _FakeServerProc:
+    """Emulate the PowerShell session using local pipes. Track commands and process state
+    while allowing a selected operation to hang.
+    """
     def __init__(
         self,
         *,
@@ -348,6 +381,9 @@ class _FakeServerProc:
         overrides: dict[str, dict] | None = None,
         hang_op: str | None = None,
     ) -> None:
+        """Open selectable reply pipes and retain the export target, response overrides and
+        optional stalled operation.
+        """
         self.export_target = export_target
         self.overrides = overrides or {}
         self.hang_op = hang_op
@@ -355,6 +391,7 @@ class _FakeServerProc:
         self.returncode: int | None = None
         self.killed = False
 
+        # Use real pipe descriptors so the wrapper's select timeout is exercised offline.
         r_out, w_out = os.pipe()
         r_err, w_err = os.pipe()
         os.close(w_err)
@@ -364,6 +401,9 @@ class _FakeServerProc:
         self.stdin = _FakeServerStdin(self)
 
     def _handle_command(self, cmd: dict) -> None:
+        """Record cmd and emit its simulated RPC reply unless the operation is configured to
+        stall.
+        """
         self.commands.append(cmd)
         op = cmd["op"]
         if op == self.hang_op:
@@ -390,25 +430,33 @@ class _FakeServerProc:
             self._reply_writer.flush()
 
     def _close_pipes(self) -> None:
+        """Close the reply writer so pending reads can observe EOF."""
         if not self._reply_writer.closed:
             self._reply_writer.close()
 
     def poll(self) -> int | None:
+        """Return the simulated exit code or None while the worker is running."""
         return self.returncode
 
     def wait(self, timeout: float | None = None) -> int:
+        """Complete a running fake immediately and return its exit code without waiting for
+        timeout.
+        """
         if self.returncode is None:
             self.returncode = 0
         return self.returncode
 
     def kill(self) -> None:
+        """Record a forced exit and release the reply writer."""
         self.killed = True
         self.returncode = -9
         self._close_pipes()
 
 
 class AD2ComWrapperTests(TestCase):
+    """Exercise wrapper RPC, coercion and timeout handling without Windows COM."""
     def setUp(self):
+        """Prepare temporary files for an isolated wrapper session."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -418,6 +466,7 @@ class AD2ComWrapperTests(TestCase):
         self.server_ps1.write_text("# mock server", encoding="utf-8")
 
     def test_missing_server_script_raises_error(self):
+        """Report a missing bridge script before opening the session."""
         wrapper = AD2ComWrapper(
             powershell_bin=str(self.ps_bin),
             server_script=str(self.root / "missing.ps1"),
@@ -426,6 +475,7 @@ class AD2ComWrapperTests(TestCase):
             wrapper.Connect()
 
     def test_full_session_workflow_and_clean_close(self):
+        """Exercise design creation through export and orderly RPC shutdown."""
         ahf_out = self.root / "custom.ahf"
         fake_proc = _FakeServerProc(export_target=ahf_out)
 
@@ -471,6 +521,7 @@ class AD2ComWrapperTests(TestCase):
         self.assertTrue(fake_proc.stderr.closed)
 
     def test_rejects_coerced_parameter_and_rpc_timeout(self):
+        """Reject silent parameter changes and terminate a stalled bridge."""
         ahf_out = self.root / "unused.ahf"
         coerced_proc = _FakeServerProc(
             export_target=ahf_out,
